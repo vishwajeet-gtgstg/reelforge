@@ -47,7 +47,7 @@ v1.0 agent card; `uv run pytest` = 19 passed.
 | **2.1** real `ActiveSpeakerProvider` `opencv` (face tracking) | ✅ | Haar face track -> reframe hint (no torch); graceful center default if no face |
 | **2.1** tests (vision segments + active-speaker reframe in [0,1]) | ✅ | 24 tests green |
 | **2.2** TalkNet-ASD true face↔voice sync (needs torch) | ⬜ | GPU box; opencv path is the laptop fallback |
-| **2.3** reframe safe-zone validator (reject reels w/ face outside 9:16 center) | ⬜ | — |
+| **2.3** safe-zone geometry (clamp crop so full face bbox stays in 9:16) | ✅ | render/safe_zone.py + active-speaker wired |
 
 ## Phase 3 — Local/hosted LLM (copywriting) 🚧
 
@@ -94,9 +94,8 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 5.3 complete — SafetyGate (cadence / duplicate / min-gap /
-banned-text) runs before every REAL publish, backed by a posts ledger. 40 tests green,
-1 skipped. Real publishing is now credential-gated AND safety-gated; dry-run unaffected.
-To go fully live: `reelforge auth youtube --client-secrets …` (+ IG after App Review),
-then `REELFORGE__SAFETY__DRY_RUN=false`.
-Next: Phase 1.2 diarization (torch), Phase 2.3 safe-zone validator, or verify on a real video.
+**Last updated:** Phase 2.3 complete — safe-zone geometry clamps the 9:16 crop so the whole
+face bbox stays in frame (large/edge faces no longer get cut off). 45 tests green, 1 skipped.
+The processing + publishing chain is complete, safe, and torch-free.
+Next (each needs external input): Phase 1.2 diarization (torch), Phase 6 retention loop
+(needs OAuth→Analytics), or **verify on a real video / live YouTube post**.

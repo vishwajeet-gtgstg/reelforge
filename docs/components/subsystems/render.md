@@ -14,4 +14,5 @@ Turns a normalized master + `ReelManifest` into a real 9:16 H.264 MP4.
 - **LUFS:** measured post-render via `loudnorm=...:print_format=json` and stored on the manifest.
 - **Thumbnail:** `make_thumbnail` extracts a 9:16 PNG frame (Flux subject-locked = Phase 8).
 - **Edge cases handled:** audio-less sources (skip loudnorm), font fallback, text sanitizing
-  (`%`/`\`), file-safe temp paths. Word-karaoke + face-safe-zone validator are Phase 4.2/4.3.
+  (`%`/`\`), file-safe temp paths, **safe-zone crop** (`safe_zone.py`: clamps the 9:16 crop so
+  the full face bbox stays in frame). Word-karaoke captions remain Phase 4.2.

@@ -128,8 +128,11 @@ class OpenCVActiveSpeaker:
         cap = cv2.VideoCapture(str(path))
         cascade = cv2.CascadeClassifier(_HAAR)
 
-        face_x: list[float] = []
-        face_y: list[float] = []
+        face_cx: list[float] = []
+        face_cy: list[float] = []
+        face_w: list[float] = []
+        face_h: list[float] = []
+        src_w = src_h = 0
         samples = 0
         t = 0
         while t < duration_ms:
@@ -138,26 +141,33 @@ class OpenCVActiveSpeaker:
             if not ok:
                 break
             samples += 1
+            src_h, src_w = frame.shape[:2]
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
             boxes = cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(30, 30))
             if len(boxes):
                 x, y, w, h = max(boxes, key=lambda b: b[2] * b[3])  # largest face
-                H, W = frame.shape[:2]
-                face_x.append((x + w / 2) / W)
-                face_y.append((y + h / 2) / H)
+                face_cx.append(x + w / 2)
+                face_cy.append(y + h / 2)
+                face_w.append(w)
+                face_h.append(h)
             t += 500
         cap.release()
 
-        if face_x:
-            cx = sum(face_x) / len(face_x)
-            cy = sum(face_y) / len(face_y)
-            conf = len(face_x) / max(1, samples)
+        if face_cx:
+            from reelforge.render.safe_zone import clamp_crop_to_face
+
+            mcx = sum(face_cx) / len(face_cx)
+            mcy = sum(face_cy) / len(face_cy)
+            mw = sum(face_w) / len(face_w)
+            mh = sum(face_h) / len(face_h)
+            cx, cy, fits = clamp_crop_to_face(mcx, mcy, mw, mh, src_w, src_h)
+            conf = len(face_cx) / max(1, samples) * (1.0 if fits else 0.5)  # lower if face can't fully fit
         else:
             cx, cy, conf = 0.5, 0.45, 0.0  # no face -> safe center default
 
         speaker = diarization.speakers[0] if diarization.speakers else "SPEAKER_00"
         log.info("active_speaker.reframe", crop_x=round(cx, 3), crop_y=round(cy, 3),
-                 confidence=round(conf, 2), faces=len(face_x), samples=samples)
+                 confidence=round(conf, 2), faces=len(face_cx), samples=samples)
         return SpeakerTracks(tracks=[SpeakerTrack(
             track_id="trk_0", speaker=speaker, is_active=[(0, duration_ms)],
             reframe_hint=ReframeHint(crop_x=cx, crop_y=cy, scale=1.0, confidence=conf),
