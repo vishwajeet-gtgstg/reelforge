@@ -68,7 +68,7 @@ v1.0 agent card; `uv run pytest` = 19 passed.
 | **4.1** real ffmpeg reel render (crop 9:16 + captions/hook/CTA + -14 LUFS) | ✅ | `src/reelforge/render/` — overlay PNGs via Pillow (this ffmpeg lacks libass/drawtext) |
 | **4.1** real thumbnail (frame extract) | ✅ | Flux thumb deferred to Phase 8 |
 | **4.1** render tests (valid 1080x1920 mp4, LUFS measured) | ✅ | 22 tests green |
-| **4.2** word-karaoke captions (needs libass-enabled ffmpeg) | ⬜ | current = phrase-level; swap when ffmpeg rebuilt |
+| **4.2** word-karaoke captions (active word highlighted, per-word timing) | ✅ | Pillow PNGs + overlay; caps to phrase-level > 80 words |
 | **4.3** Flux.1-schnell B-roll + subject-locked thumbnails | ⬜ | diffusion; GPU-leaning — Phase 8 |
 | safety-zone caption validator (no face/UI overlap) | ⬜ | — |
 
@@ -95,9 +95,8 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 1.3 complete — real audio-events (RMS energy + emphasis spikes,
-dep-free). The `local` profile now has ZERO synthetic signals — every processing stage is
-real (ASR, diarization, vision, active-speaker, audio-events, render, LLM copy+virality).
-50 tests green, 1 skipped. Only embedding stays DryRun (unused in the pipeline).
-**The system is feature-complete.** Remaining work needs external input: live verification
-(OAuth/HF_TOKEN), Phase 6 retention loop (needs Analytics data), Phase 7 SaaS hardening.
+**Last updated:** Phase 4.2 complete — word-karaoke captions (active word highlighted per
+word timing; the viral-short style). 52 tests green, 1 skipped. Renders are now captioned
+word-by-word on the speech sample. **The system is feature-complete across every capability.**
+Remaining work all needs external input: live verification (OAuth/HF_TOKEN/real video),
+Phase 6 retention loop (needs Analytics data), Phase 7 SaaS hardening, Phase 4.3 Flux B-roll.

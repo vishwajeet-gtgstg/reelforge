@@ -18,9 +18,11 @@ from typing import Any
 
 from reelforge.core.errors import NonRetriableError
 from reelforge.core.logging import get_logger
-from reelforge.render.text_png import find_font, make_text_png
+from reelforge.render.text_png import find_font, make_karaoke_png, make_text_png
 
 log = get_logger("reelforge.render")
+
+_KARAOKE_WORD_CAP = 80  # beyond this many words, fall back to phrase-level captions
 
 
 def _run(cmd: list[str]) -> tuple[int, str, str]:
@@ -96,16 +98,37 @@ def render_reel(
         make_text_png(text=_sanitize_text(cta["text"]).upper(), out_path=p, video_w=w, video_h=h,
                       y_anchor=0.92, fontsize=64, color=(60, 255, 120), font_path=font)
         overlays.append((p, max(0.0, cr[0] / 1000), min(dur_s, cr[1] / 1000)))
-    for i, cap in enumerate(manifest.get("captions", [])):
-        phrase = " ".join(cap.get("words") or cap.get("text", "").split())
-        if not phrase:
+    # Captions: word-karaoke (phrase with active word highlighted) when short enough;
+    # else phrase-level. One overlay per word / phrase.
+    captions = manifest.get("captions", [])
+    total_words = sum(len(c.get("words") or []) for c in captions)
+    karaoke = 0 < total_words <= _KARAOKE_WORD_CAP
+    ki = 0
+    for i, cap in enumerate(captions):
+        words = cap.get("words") or cap.get("text", "").split()
+        if not words:
             continue
-        p = tmpdir / f"cap_{i}.png"
-        make_text_png(text=_sanitize_text(phrase), out_path=p, video_w=w, video_h=h,
-                      y_anchor=0.80, fontsize=60, color=(255, 255, 255), font_path=font)
-        s = max(0.0, cap.get("start_ms", 0) / 1000)
-        e = min(dur_s, max(s + 0.3, cap.get("end_ms", s + 1) / 1000))
-        overlays.append((p, s, e))
+        seg_s = max(0.0, cap.get("start_ms", 0) / 1000)
+        seg_e = min(dur_s, max(seg_s + 0.3, cap.get("end_ms", seg_s + 1) / 1000))
+        wt = cap.get("word_times") or []
+        if karaoke:
+            per = (seg_e - seg_s) / len(words)
+            for j, _word in enumerate(words):
+                if j < len(wt) and wt[j][1] > wt[j][0]:
+                    ws, we = max(seg_s, wt[j][0] / 1000), min(seg_e, wt[j][1] / 1000)
+                else:
+                    ws, we = seg_s + j * per, seg_s + (j + 1) * per
+                we = max(we, ws + 0.12)
+                p = tmpdir / f"kw_{ki}.png"
+                ki += 1
+                make_karaoke_png(words=words, highlight_index=j, out_path=p, video_w=w,
+                                 video_h=h, y_anchor=0.80, fontsize=60, font_path=font)
+                overlays.append((p, ws, we))
+        else:
+            p = tmpdir / f"cap_{i}.png"
+            make_text_png(text=_sanitize_text(" ".join(words)), out_path=p, video_w=w, video_h=h,
+                          y_anchor=0.80, fontsize=60, color=(255, 255, 255), font_path=font)
+            overlays.append((p, seg_s, seg_e))
 
     # -filter_complex: crop/scale base, then chain overlays with enable=between(t,s,e).
     inputs = ["-ss", f"{start_s:.3f}", "-i", str(source), "-t", f"{dur_s:.3f}"]
