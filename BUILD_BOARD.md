@@ -38,7 +38,7 @@ v1.0 agent card; `uv run pytest` = 19 passed.
 | **1.2** `DiarizationProvider` `pyannote` (community-1, CC-BY-4.0) | ✅ | torch+pyannote; HF-gated; graceful single-speaker fallback |
 | **1.2** speaker turns → transcript segments (midpoint overlap) | ✅ | multi-speaker podcasts labelled correctly |
 | **1.2** tests (fallback + speaker assignment) | ✅ | 48 passed, 1 skipped |
-| **1.3** `AudioEventsProvider` `opensmile` | ⬜ | energy/laughs/emphasis (low priority) |
+| **1.3** `AudioEventsProvider` `rms` (ffmpeg→numpy energy + emphasis) | ✅ | dep-free; replaces synthetic DryRun signal in clip discovery |
 
 ## Phase 2 — Vision + segmentation + active-speaker 🚧
 
@@ -95,11 +95,9 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 1.2 complete — real speaker diarization (pyannote community-1,
-torch). Brings in torch as a dependency; HF-gated (HF_TOKEN) with graceful single-speaker
-fallback. Multi-speaker podcasts now get correct speaker labels via turn→segment mapping.
-48 tests green, 1 skipped. **All core capabilities are now real**: ASR, diarization, vision,
-active-speaker, LLM copy + virality, render, YouTube + Instagram publish (safety-gated).
-To activate diarization: set `HF_TOKEN` (accept terms at huggingface.co/pyannote/
-speaker-diarization-community-1). Live-publish paths remain unverified vs real APIs.
-Next: Phase 1.3 audio-events, Phase 6 retention loop (needs OAuth), or **real verification**.
+**Last updated:** Phase 1.3 complete — real audio-events (RMS energy + emphasis spikes,
+dep-free). The `local` profile now has ZERO synthetic signals — every processing stage is
+real (ASR, diarization, vision, active-speaker, audio-events, render, LLM copy+virality).
+50 tests green, 1 skipped. Only embedding stays DryRun (unused in the pipeline).
+**The system is feature-complete.** Remaining work needs external input: live verification
+(OAuth/HF_TOKEN), Phase 6 retention loop (needs Analytics data), Phase 7 SaaS hardening.

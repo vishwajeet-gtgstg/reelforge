@@ -68,6 +68,7 @@ def _register_real() -> None:
         "reelforge.providers.vision_opencv",
         "reelforge.providers.llm_openai_compat",
         "reelforge.providers.diarization_pyannote",
+        "reelforge.providers.audio_events_rms",
     ):
         try:
             __import__(mod)
