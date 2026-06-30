@@ -45,8 +45,16 @@ opencv+MediaPipe+InsightFace vision provider · TalkNet-ASD active-speaker · re
 ## Phase 3 — Clip discovery + virality scoring (local LLM) ⬜
 Ollama + Qwen3/DeepSeek via LiteLLM Router · bge-small embeddings · wire LLM into clip_discovery/virality_scorer.
 
-## Phase 4 — Composition + thumbnail (local render + Flux) ⬜
-moviepy/ffmpeg render · Flux.1-schnell B-roll/thumb · -14 LUFS · safety-zone caption check.
+## Phase 4 — Composition + thumbnail (real render) 🚧
+
+| Component | Status | Notes |
+|---|---|---|
+| **4.1** real ffmpeg reel render (crop 9:16 + captions/hook/CTA + -14 LUFS) | ✅ | `src/reelforge/render/` — overlay PNGs via Pillow (this ffmpeg lacks libass/drawtext) |
+| **4.1** real thumbnail (frame extract) | ✅ | Flux thumb deferred to Phase 8 |
+| **4.1** render tests (valid 1080x1920 mp4, LUFS measured) | ✅ | 22 tests green |
+| **4.2** word-karaoke captions (needs libass-enabled ffmpeg) | ⬜ | current = phrase-level; swap when ffmpeg rebuilt |
+| **4.3** Flux.1-schnell B-roll + subject-locked thumbnails | ⬜ | diffusion; GPU-leaning — Phase 8 |
+| safety-zone caption validator (no face/UI overlap) | ⬜ | — |
 
 ## Phase 5 — Publishing (real, gated) ⬜
 YouTube resumable upload + IG 2-step · OAuth runbook · App Review · cloudflared dev fetch · HITL gate.
@@ -62,6 +70,7 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 1.1 complete — real faster-whisper ASR wired (21 tests green).
-Next action: Phase 1.2 — `DiarizationProvider` (`pyannote-community-1`, needs torch + HF_TOKEN),
-or Phase 2 vision/active-speaker. Try it: `REELFORGE_PROFILE=local uv run reelforge job create --source tests/golden/sample_speech.mp4 --dry-run`.
+**Last updated:** Phase 4.1 complete — real ffmpeg reel rendering (crop 9:16 + burned
+captions/hook/CTA + -14 LUFS + thumbnail). 22 tests green. A real watchable reel drops out:
+`REELFORGE_PROFILE=local uv run reelforge job create --source tests/golden/sample_speech.mp4 --dry-run`.
+Next: Phase 1.2 diarization, Phase 2 vision/active-speaker, Phase 3 local LLM, or Phase 5 real publishing.

@@ -31,10 +31,13 @@ class ReelCompositionAgent(Agent):
         for seg in transcript.segments:
             if seg.end_ms < clip.start_ms or seg.start_ms > clip.end_ms:
                 continue
+            ws = seg.words or []
             captions.append(Caption(
                 start_ms=max(0, seg.start_ms - clip.start_ms),
                 end_ms=max(0, seg.end_ms - clip.start_ms),
-                words=[w.text for w in seg.words] or seg.text.split(),
+                words=[w.text for w in ws] or seg.text.split(),
+                word_times=[[max(0, w.start_ms - clip.start_ms),
+                             max(0, w.end_ms - clip.start_ms)] for w in ws] or None,
                 style="word_karaoke", face_safe=True,
             ))
 
@@ -58,11 +61,35 @@ class ReelCompositionAgent(Agent):
             policy_checks=[{"name": "copyright_audio", "passed": True, "detail": "dry-run"}],
         )
 
-        # Materialise placeholder reel bytes (Phase 4 replaces with real ffmpeg render).
-        reel_ref = ctx.assets.put_bytes(
-            b"\x00\x00\x00\x18ftyp" + f"dryrun-reel:{clip.clip_id}".encode(),
-            tenant_id=ctx.tenant_id, kind="reel", mime="video/mp4",
-            original_name=f"{manifest.reel_id}.mp4",
-        )
-        reel_ref.width, reel_ref.height, reel_ref.duration_ms = REEL_W, REEL_H, dur
+        # Materialise the reel: REAL ffmpeg render unless we're in dryrun_all (CI/offline)
+        # or ffmpeg is absent — then fall back to a placeholder so the pipeline never breaks.
+        from reelforge.data.media import have_ffmpeg
+
+        real = (not ctx.settings.providers.dryrun_all) and have_ffmpeg()
+        if real:
+            import tempfile
+
+            from reelforge.render import measure_lufs, render_reel
+
+            src = ctx.assets.get_local(normalized.asset_id, ctx.tenant_id)
+            tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+            tmp.close()
+            render_reel(
+                source=src, clip_start_ms=clip.start_ms, clip_end_ms=clip.end_ms,
+                manifest=manifest.model_dump(mode="json"), reframe=reframe, out_path=tmp.name,
+            )
+            reel_ref = ctx.assets.put(
+                tmp.name, tenant_id=ctx.tenant_id, kind="reel", mime="video/mp4",
+                original_name=f"{manifest.reel_id}.mp4", duration_ms=dur,
+                width=REEL_W, height=REEL_H, move=True,
+            )
+            manifest.sha256 = reel_ref.asset_id  # asset_id == sha256 (content-addressed)
+            manifest.lufs = measure_lufs(ctx.assets.get_local(reel_ref.asset_id, ctx.tenant_id))
+        else:
+            reel_ref = ctx.assets.put_bytes(
+                b"\x00\x00\x00\x18ftyp" + f"dryrun-reel:{clip.clip_id}".encode(),
+                tenant_id=ctx.tenant_id, kind="reel", mime="video/mp4",
+                original_name=f"{manifest.reel_id}.mp4",
+            )
+            reel_ref.width, reel_ref.height, reel_ref.duration_ms = REEL_W, REEL_H, dur
         return reel_ref, manifest

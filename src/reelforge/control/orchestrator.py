@@ -210,7 +210,9 @@ class Orchestrator:
                 elif step == "thumbnail":
                     for reel in job.reels:
                         sc = next((s for s in scored if s.clip_id == reel.clip_id), scored[0] if scored else None)
-                        thumb = self.thumbnail.run(ctx, None, sc)
+                        reel_ref = AssetRef(asset_id=reel.asset_id, tenant_id=job.tenant_id,
+                                            kind="reel", mime="video/mp4")
+                        thumb = self.thumbnail.run(ctx, reel_ref, sc)
                         reel.thumbnail_asset_id = thumb.asset_id
                 elif step == "publish":
                     job.publish_state = self._publish(ctx, job, scored)

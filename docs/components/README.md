@@ -41,3 +41,4 @@ See [providers/README.md](providers/README.md) for the capability→provider tab
 | legal / model licensing | [subsystems/legal.md](subsystems/legal.md) |
 | observability | [subsystems/observability.md](subsystems/observability.md) |
 | A2A transport | [subsystems/a2a.md](subsystems/a2a.md) |
+| render (ffmpeg reel composition) | [subsystems/render.md](subsystems/render.md) |

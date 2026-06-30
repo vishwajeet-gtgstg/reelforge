@@ -37,11 +37,15 @@ ImageGen provider (B-roll), ffmpeg (Phase 4 render), active-speaker reframe hint
 7. Codec/level rejection → H.264 high@4.2, yuv420p, +faststart.
 
 ## Build Steps
-Phase 0: `src/reelforge/agents/reel_composition.py`. Phase 4: implement
-`render(manifest, master) -> Path` via moviepy/ffmpeg-python; gate with LUFS + safe-zone checks.
+`src/reelforge/agents/reel_composition.py` calls `reelforge.render.render_reel(...)` when
+`providers.dryrun_all` is false (and ffmpeg present); otherwise a placeholder asset. Render
+lives in `src/reelforge/render/` (crop 9:16 → overlay PNG captions/hook/CTA → loudnorm -14 →
+H.264 encode). LUFS measured and written to the manifest.
 
 ## Acceptance Tests
-e2e: reel manifest has width=1080, height=1920, lufs=-14.0, duration_ms>0.
+`tests/integration/test_pipeline_real_render.py`: reel is a valid 1080x1920 mp4, ~clip
+duration, LUFS measured near -14, real thumbnail PNG.
 
 ## Changelog
 - phase 0: manifest build + placeholder asset.
+- phase 4.1: REAL ffmpeg render (overlay-based captions; phrase-level). Word-karaoke = 4.2.

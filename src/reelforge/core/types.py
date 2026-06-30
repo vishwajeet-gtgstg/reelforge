@@ -145,6 +145,7 @@ class Caption(BaseModel):
     start_ms: int
     end_ms: int
     words: list[str] = Field(default_factory=list)
+    word_times: list[list[int]] | None = None  # [[start_ms, end_ms], ...] reel-local, for karaoke
     style: str = "default"
     emoji: str | None = None
     face_safe: bool = True
