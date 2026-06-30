@@ -69,7 +69,7 @@ class ClipDiscoveryAgent(Agent):
             candidates.append(
                 ClipCandidate(
                     start_ms=start, end_ms=end,
-                    hook_text=llm.complete("You write punchy 1-line hooks.", hook)[:140] or hook,
+                    hook_text=_polish_hook(llm, hook),
                     body_text=body[:500], cta_text="Follow for more like this.",
                     why=why or ["General interest window."],
                     score_breakdown={"hook": 1.0 if is_q else 0.5, "energy": e},
@@ -77,3 +77,17 @@ class ClipDiscoveryAgent(Agent):
             )
             i = j + 1
         return candidates
+
+
+def _polish_hook(llm, hook: str) -> str:
+    """LLM-rewrite the first line into a punchy hook; fall back to the raw line on any failure."""
+    try:
+        out = llm.complete(
+            "You rewrite spoken lines into punchy, curiosity-driven 1-line video hooks. "
+            "Output ONLY the hook, <=12 words, no quotes.",
+            f"Line: {hook}",
+        )
+        out = (out or "").strip().strip('"').strip()
+        return (out or hook)[:140]
+    except Exception:  # noqa: BLE001  (no LLM reachable -> heuristic)
+        return hook[:140]

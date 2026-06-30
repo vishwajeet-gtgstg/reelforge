@@ -49,8 +49,15 @@ v1.0 agent card; `uv run pytest` = 19 passed.
 | **2.2** TalkNet-ASD true face↔voice sync (needs torch) | ⬜ | GPU box; opencv path is the laptop fallback |
 | **2.3** reframe safe-zone validator (reject reels w/ face outside 9:16 center) | ⬜ | — |
 
-## Phase 3 — Clip discovery + virality scoring (local LLM) ⬜
-Ollama + Qwen3/DeepSeek via LiteLLM Router · bge-small embeddings · wire LLM into clip_discovery/virality_scorer.
+## Phase 3 — Local/hosted LLM (copywriting) 🚧
+
+| Component | Status | Notes |
+|---|---|---|
+| **3.1** `LLMProvider` `openai_compat` (Ollama/Groq/OpenRouter/OpenAI) | ✅ | `complete/complete_json/embed`; max_retries=0 (fail fast) |
+| **3.1** LLM hook polish in clip_discovery | ✅ | graceful fallback to raw line |
+| **3.1** LLM title + hashtags copywriting at publish | ✅ | `publish/copywriting.py`; heuristic fallback |
+| **3.1** tests (LLM skip-if-unreachable + fallback) | ✅ | 26 passed, 1 skipped (no backend) |
+| **3.2** LLM-refined virality reasoning + embeddings (topic affinity) | ⬜ | — |
 
 ## Phase 4 — Composition + thumbnail (real render) 🚧
 
@@ -77,7 +84,9 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 2.1 complete — real vision (opencv shot detection) + active-speaker
-(opencv face tracking -> reframe hint). 24 tests green. Full local pipeline now does real
-ASR + real vision + real active-speaker + real render + dry-run publish.
-Next: Phase 1.2 diarization (torch), Phase 3 local LLM (Ollama), Phase 5 real publishing, or Phase 2.3 safe-zone validator.
+**Last updated:** Phase 3.1 complete — LLM copywriting (OpenAI-compatible: Ollama local
+default or Groq/OpenRouter free tier via env). Graceful fallback to heuristics when no LLM.
+26 tests green, 1 skipped (needs an LLM backend to run). Full local pipeline = real ASR +
+vision + active-speaker + render + LLM copywriting + dry-run publish.
+Next: Phase 1.2 diarization (torch), Phase 5 real publishing, or Phase 3.2 LLM virality/embeddings.
+To use a real LLM: `ollama pull qwen2.5:7b` then run, or set Groq env vars (see .env.example).

@@ -67,6 +67,7 @@ class ProvidersSettings(BaseModel):
     # Per-provider tuning tables (free-form; read by each provider impl). TOML tables
     # like [providers.asr_faster_whisper] land here as dicts.
     asr_faster_whisper: dict[str, Any] = Field(default_factory=dict)
+    llm_openai_compat: dict[str, Any] = Field(default_factory=dict)
 
 
 class FileserverSettings(BaseModel):

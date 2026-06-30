@@ -236,11 +236,19 @@ class Orchestrator:
 
     # ------------------------------------------------------------------ #
     def _publish(self, ctx: StepContext, job: Job, scored: list[ScoredClip]) -> list[PublishState]:
+        from reelforge.publish.copywriting import fallback_copy, generate_copy
+        from reelforge.providers.base import Capability
+
         states: list[PublishState] = []
         conns = {c.platform: c for c in self.tenant_store.list_connections(job.tenant_id)}
+        llm = ctx.registry.get(Capability.LLM)
         for reel in job.reels:
             sc = next((s for s in scored if s.clip_id == reel.clip_id), None)
             m = reel.manifest
+            # LLM copywriting once per reel (title + hashtags); heuristic fallback.
+            hook_txt = sc.candidate.hook_text if sc else ""
+            body_txt = sc.candidate.body_text if sc else ""
+            copy = generate_copy(llm, body=body_txt, hook=hook_txt) or fallback_copy(hook_txt, body_txt)
             for platform in job.prefs.target_platforms:
                 reel_ref = AssetRef(
                     asset_id=reel.asset_id, tenant_id=job.tenant_id, kind="reel", mime="video/mp4",
@@ -253,14 +261,11 @@ class Orchestrator:
                 conn = conns.get(platform)
                 post = PublishRequest(
                     reel_ref=reel_ref, thumb_ref=thumb_ref,
-                    snippet={"title": (sc.candidate.hook_text if sc else "Reel")[:100],
-                             "description": (sc.candidate.body_text if sc else ""),
-                             "tags": (sc.candidate.score_breakdown.get("keywords", ["reels", "viral"])
-                                      if sc else ["reels", "viral"])},
+                    snippet={"title": copy[0], "description": body_txt, "tags": copy[1]},
                     platform=platform, privacy=job.prefs.privacy,
                     channel_id=job.channel_id,
                     bio_link=self._bio_link(ctx, job),
-                    hook=(sc.candidate.hook_text if sc else ""), body=(sc.candidate.body_text if sc else ""),
+                    hook=hook_txt, body=body_txt,
                 )
                 agent = self.pub_yt if platform == "youtube" else self.pub_ig
                 review_state = conn.app_review_state if conn else "not_required"

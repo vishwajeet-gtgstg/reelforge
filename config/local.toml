@@ -21,7 +21,7 @@ diarization = "dryrun"   # -> "pyannote-community-1" (Phase 1.2, needs torch + H
 active_speaker = "opencv"  # Phase 2.1 — real face tracking -> reframe hint (no torch)
 vision = "opencv"       # Phase 2.1 — real shot detection (opencv)
 audio_events = "dryrun" # -> "opensmile" (Phase 1.3)
-llm = "dryrun"          # -> "ollama-qwen3" via LiteLLM (Phase 3)
+llm = "openai_compat"   # Phase 3.1 — Ollama local (default) or Groq/OpenRouter/OpenAI
 embedding = "dryrun"    # -> "bge-small" (Phase 3)
 image_gen = "dryrun"    # -> "flux-schnell" (Phase 4)
 tts = "dryrun"          # -> "cosyvoice2" (Phase 8)
@@ -33,3 +33,11 @@ model = "small"        # tiny|base|small|medium|large-v3
 device = "cpu"         # cpu (int8) is safest on M3; "auto" may pick MPS
 compute_type = "int8"
 # language: omit to auto-detect (TOML has no null)
+
+# LLM (OpenAI-compatible). Defaults to Ollama local (free, zero cloud). For a free
+# hosted tier, override via env: REELFORGE__PROVIDERS__LLM__BASE_URL / __API_KEY / __MODEL
+# e.g. Groq: base_url=https://api.groq.com/openai/v1  model=llama-3.1-8b-instant  api_key=$GROQ_KEY
+[providers.llm_openai_compat]
+model = "qwen2.5:7b"     # pull with: ollama pull qwen2.5:7b
+embed_model = "nomic-embed-text"
+timeout = 60.0
