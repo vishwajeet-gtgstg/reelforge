@@ -57,7 +57,8 @@ v1.0 agent card; `uv run pytest` = 19 passed.
 | **3.1** LLM hook polish in clip_discovery | ✅ | graceful fallback to raw line |
 | **3.1** LLM title + hashtags copywriting at publish | ✅ | `publish/copywriting.py`; heuristic fallback |
 | **3.1** tests (LLM skip-if-unreachable + fallback) | ✅ | 26 passed, 1 skipped (no backend) |
-| **3.2** LLM-refined virality reasoning + embeddings (topic affinity) | ⬜ | — |
+| **3.2** LLM virality enrichment (batched judgment; blends score + reason + risk) | ✅ | graceful fallback to pure heuristic |
+| **3.3** embedding-based topic affinity (channel_profile) | ⬜ | needs retention data to matter (Phase 6) |
 
 ## Phase 4 — Composition + thumbnail (real render) 🚧
 
@@ -84,9 +85,9 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 3.1 complete — LLM copywriting (OpenAI-compatible: Ollama local
-default or Groq/OpenRouter free tier via env). Graceful fallback to heuristics when no LLM.
-26 tests green, 1 skipped (needs an LLM backend to run). Full local pipeline = real ASR +
-vision + active-speaker + render + LLM copywriting + dry-run publish.
-Next: Phase 1.2 diarization (torch), Phase 5 real publishing, or Phase 3.2 LLM virality/embeddings.
+**Last updated:** Phase 3.2 complete — LLM virality enrichment (one batched judgment call/job;
+blends score + adds reason/risk; falls back to pure heuristic). 28 tests green, 1 skipped.
+Full local pipeline = real ASR + vision + active-speaker + render + LLM copywriting + LLM
+virality scoring + dry-run publish.
+Next: Phase 1.2 diarization (torch), Phase 5 real publishing (needs OAuth), Phase 2.3 safe-zone validator.
 To use a real LLM: `ollama pull qwen2.5:7b` then run, or set Groq env vars (see .env.example).

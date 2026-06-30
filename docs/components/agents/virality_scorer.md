@@ -44,3 +44,6 @@ e2e: every scored clip has non-empty `factors` and 0 ≤ score ≤ 100.
 
 ## Changelog
 - phase 0: deterministic weighted-factor scoring.
+- phase 3.2: optional LLM judgment pass — one batched call over the top-K heuristic
+  candidates blends the score (70% heuristic / 30% LLM) and appends an `llm_judgment`
+  factor + reason/risk. Pure heuristic when no LLM is reachable.
