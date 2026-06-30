@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.python-version
+
+# uv / venv
+.venv/
+venv/
+
+# ReelForge local state (never commit secrets or media)
+data/assets/
+data/db/
+data/fileserver_public/
+data/jobs/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite-journal
+
+# Secrets
+.env
+.env.*
+!.env.example
+secrets/
+*.key
+*.pem
+
+# Models / caches
+models/
+.cache/
+*.gguf
+*.safetensors
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

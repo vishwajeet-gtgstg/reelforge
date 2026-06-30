@@ -1,0 +1,24 @@
+# Phase 0 profile: full dry-run. No posts, no heavy models, no network egress
+# (except the optional local fileserver). This is the default profile.
+
+profile = "dryrun"
+
+[safety]
+dry_run = true
+auto_publish = false
+
+[control]
+max_concurrent_jobs = 1   # be extra gentle in dry-run on a laptop
+
+# All providers stay DryRun; spelled out for clarity.
+[providers]
+asr = "dryrun"
+diarization = "dryrun"
+active_speaker = "dryrun"
+vision = "dryrun"
+audio_events = "dryrun"
+llm = "dryrun"
+embedding = "dryrun"
+image_gen = "dryrun"
+tts = "dryrun"
+video_gen = "dryrun"

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://reelforge.dev/contracts/clip.schema.json",
+  "title": "ScoredClip",
+  "description": "A scored candidate clip (core/types.py). Explainable: factors + risks.",
+  "type": "object",
+  "required": ["clip_id", "score", "factors"],
+  "properties": {
+    "clip_id": { "type": "string", "pattern": "^clip_" },
+    "score": { "type": "number", "minimum": 0, "maximum": 100 },
+    "factors": { "type": "array", "minItems": 1, "items": {
+      "type": "object",
+      "required": ["name", "weight", "value"],
+      "properties": {
+        "name": { "type": "string", "description": "hook_strength|pacing|face_time|retention_align|clarity" },
+        "weight": { "type": "number", "minimum": 0, "maximum": 1 },
+        "value": { "type": "number", "minimum": 0, "maximum": 1 },
+        "explanation": { "type": "string" }
+      }
+    }},
+    "risks": { "type": "array", "items": { "type": "string" } },
+    "candidate": { "type": "object",
+      "properties": {
+        "start_ms": { "type": "integer" }, "end_ms": { "type": "integer" },
+        "hook_text": { "type": "string" }, "body_text": { "type": "string" },
+        "cta_text": { "type": "string" }, "why": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

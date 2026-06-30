@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "reelforge"
+version = "0.0.1"
+description = "A2A-protocol multi-agent engine that turns long videos into viral short-form reels and auto-publishes to YouTube & Instagram."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+authors = [{ name = "ReelForge" }]
+keywords = ["a2a", "agents", "video", "reels", "youtube", "instagram", "automation"]
+
+# Phase 0 keeps the runtime dependency set intentionally light. Heavy ML libraries
+# (torch, faster-whisper, pyannote, ollama, flux) are NOT dependencies of the core —
+# they are pulled in per-provider in later phases (see docs/components/providers/*.md).
+dependencies = [
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "typer>=0.12",
+    "rich>=13.7",
+    "jinja2>=3.1",
+    "httpx>=0.27",
+    "structlog>=24.1",
+]
+
+[project.optional-dependencies]
+# `serve` extras enable running agents as real A2A (Agent2Agent) HTTP processes.
+# The dry-run pipeline does NOT import these — it runs the control plane in-process.
+serve = [
+    "a2a-sdk>=1.0",
+    "starlette>=0.37",
+    "uvicorn>=0.30",
+]
+dev = [
+    "pytest>=8.2",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+reelforge = "reelforge.cli.main:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/reelforge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]

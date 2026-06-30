@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv sync*)",
+      "Bash(uv run*)",
+      "Bash(uv add*)",
+      "Bash(uv pip*)",
+      "Bash(pytest*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add*)",
+      "Bash(git commit*)",
+      "Bash(git init*)",
+      "Bash(git branch*)",
+      "Bash(git checkout*)",
+      "Bash(ffmpeg*)",
+      "Bash(ffprobe*)",
+      "Bash(reelforge*)",
+      "Bash(curl -s http://127.0.0.1:*)",
+      "Bash(ls*)",
+      "Bash(find*)",
+      "Bash(cat docs/*)",
+      "Bash(grep*)"
+    ],
+    "deny": [
+      "Bash(rm -rf /*)",
+      "Bash(sudo*)"
+    ]
+  },
+  "env": {
+    "REELFORGE_CONFIG_DIR": "./config",
+    "REELFORGE_PROFILE": "dryrun"
+  }
+}

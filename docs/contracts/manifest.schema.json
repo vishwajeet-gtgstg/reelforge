@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://reelforge.dev/contracts/manifest.schema.json",
+  "title": "ReelManifest",
+  "description": "Per-reel contract handed composition -> thumbnail/publish (core/types.py).",
+  "type": "object",
+  "required": ["reel_id", "duration_ms", "width", "height"],
+  "properties": {
+    "reel_id": { "type": "string", "pattern": "^reel_" },
+    "source_job_id": { "type": "string" },
+    "sha256": { "type": "string" },
+    "duration_ms": { "type": "integer", "minimum": 0 },
+    "fps": { "type": "number" },
+    "codec": { "type": "string" },
+    "width": { "type": "integer" },
+    "height": { "type": "integer" },
+    "lufs": { "type": ["number","null"], "description": "measured loudness; target -14.0" },
+    "captions": { "type": "array", "items": {
+      "type": "object",
+      "properties": {
+        "start_ms": { "type": "integer" }, "end_ms": { "type": "integer" },
+        "words": { "type": "array", "items": { "type": "string" } },
+        "style": { "type": "string" }, "emoji": { "type": ["string","null"] },
+        "face_safe": { "type": "boolean" }
+      }
+    }},
+    "broll": { "type": "array" },
+    "hook": { "type": "object", "description": "{text, ms_range:[start,end], kind}" },
+    "cta": { "type": "object", "description": "{text, ms_range, link_in_bio}" },
+    "reframes": { "type": "array" },
+    "language": { "type": "string" },
+    "policy_checks": { "type": "array" }
+  }
+}

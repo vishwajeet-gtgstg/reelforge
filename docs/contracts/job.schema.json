@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://reelforge.dev/contracts/job.schema.json",
+  "title": "Job",
+  "description": "Canonical object that flows through the pipeline (control/orchestrator.py).",
+  "type": "object",
+  "required": ["job_id", "tenant_id", "state"],
+  "properties": {
+    "job_id": { "type": "string", "pattern": "^job_" },
+    "tenant_id": { "type": "string" },
+    "channel_id": { "type": "string" },
+    "state": {
+      "type": "string",
+      "enum": ["submitted","validating","ingesting","transcribing","tracking_speakers",
+        "segmenting","discovering","scoring","selecting","awaiting_review","composing",
+        "thumbnailing","publishing","completed","scheduled","failed","rejected",
+        "canceled","input_required"]
+    },
+    "idempotency_key": { "type": "string" },
+    "source_path": { "type": "string" },
+    "prefs": { "$ref": "#/$defs/JobPrefs" },
+    "normalized_ref": { "type": ["object","null"] },
+    "audio_ref": { "type": ["object","null"] },
+    "transcript": { "type": ["object","null"] },
+    "speaker_tracks": { "type": ["object","null"] },
+    "segments": { "type": "array" },
+    "clip_candidates": { "type": "array" },
+    "scored_clips": { "type": "array" },
+    "selected_clip_ids": { "type": "array", "items": { "type": "string" } },
+    "reels": { "type": "array" },
+    "publish_state": { "type": "array" },
+    "step_cursor": { "$ref": "#/$defs/StepCursor" },
+    "error": { "type": ["object","null"] },
+    "cost_accrued": { "type": "object" }
+  },
+  "$defs": {
+    "JobPrefs": {
+      "type": "object",
+      "properties": {
+        "target_platforms": { "type": "array", "items": { "type": "string" } },
+        "aspect": { "type": "string" },
+        "target_durations_ms": { "type": "array", "items": { "type": "integer" } },
+        "max_per_source": { "type": "integer" },
+        "dry_run": { "type": "boolean" },
+        "auto_publish": { "type": "boolean" },
+        "privacy": { "type": "string" }
+      }
+    },
+    "StepCursor": {
+      "type": "object",
+      "properties": {
+        "current_step": { "type": "string" },
+        "completed_steps": { "type": "array", "items": { "type": "string" } },
+        "last_step_task_id": { "type": ["string","null"] }
+      }
+    }
+  }
+}

@@ -1,0 +1,306 @@
+"""Orchestrator: the control-plane coordinator.
+
+In Phase 0 it runs the pipeline IN-PROCESS, calling each agent in turn, persisting
+the Job after every step. Because state is in the Job (not in the agents), a crash
+or restart resumes at the last completed step. The same step handlers will be
+driven over real A2A SendMessage/streaming in Phase 5+ via reelforge.a2a — the
+logic here is transport-agnostic.
+
+Idempotency: CreateVideo dedupes by idempotency_key; every externalizing action
+(publish) is keyed so retries never double-post.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from reelforge.agents import (
+    ActiveSpeakerAgent,
+    ChannelProfileAgent,
+    ClipDiscoveryAgent,
+    IngestionAgent,
+    PublishingInstagramAgent,
+    PublishingYouTubeAgent,
+    ReelCompositionAgent,
+    RetentionAnalyticsAgent,
+    ReviewGatewayAgent,
+    SegmentationAgent,
+    ThumbnailAgent,
+    TranscriptionAgent,
+    ViralityScorerAgent,
+)
+from reelforge.agents.base import StepContext
+from reelforge.core.config import Settings, load_config
+from reelforge.core.errors import PolicyError
+from reelforge.core.ids import new_id
+from reelforge.core.logging import bind_job, get_logger
+from reelforge.core.types import (
+    AssetRef,
+    ChannelProfile,
+    ClipCandidate,
+    PublishRequest,
+    RetentionSnapshot,
+    SceneSegment,
+    ScoredClip,
+    SpeakerTracks,
+    Transcript,
+)
+from reelforge.control.job import STEPS, Job, JobError, JobState, PublishState, ReelRecord
+from reelforge.control.store import JobStore, get_job_store
+from reelforge.data.store import get_asset_store
+from reelforge.providers.base import Capability
+from reelforge.providers.registry import ProviderRegistry, get_registry
+from reelforge.tenant.store import TenantStore, get_tenant_store
+
+log = get_logger("reelforge.control")
+
+
+class CreateJobRequest(BaseModel):
+    source_path: str
+    tenant_id: str = "self"
+    channel_id: str = ""
+    target_platforms: list[str] | None = None
+    max_per_source: int = 3
+    language: str | None = None
+    dry_run: bool | None = None  # overrides Settings.safety.dry_run if set
+    auto_publish: bool = False
+    idempotency_key: str = ""
+
+
+class Orchestrator:
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        job_store: JobStore | None = None,
+        tenant_store: TenantStore | None = None,
+    ) -> None:
+        self.settings = settings or load_config()
+        self.job_store = job_store or get_job_store(self.settings.paths.db_path)
+        self.tenant_store = tenant_store or get_tenant_store(self.settings)
+
+        # Agents (stateless; reused)
+        self.ingest = IngestionAgent()
+        self.transcribe = TranscriptionAgent()
+        self.active_speaker = ActiveSpeakerAgent()
+        self.segment = SegmentationAgent()
+        self.discover = ClipDiscoveryAgent()
+        self.scorer = ViralityScorerAgent()
+        self.compose = ReelCompositionAgent()
+        self.thumbnail = ThumbnailAgent()
+        self.review = ReviewGatewayAgent()
+        self.pub_yt = PublishingYouTubeAgent()
+        self.pub_ig = PublishingInstagramAgent()
+        self.profile_agent = ChannelProfileAgent()
+        self.retention = RetentionAnalyticsAgent()
+
+    # ------------------------------------------------------------------ #
+    def _ctx(self, job: Job) -> StepContext:
+        return StepContext(
+            registry=get_registry(self.settings, tenant_id=job.tenant_id),
+            assets=get_asset_store(),
+            settings=self.settings,
+            tenant_id=job.tenant_id,
+            channel_id=job.channel_id,
+            job_id=job.job_id,
+        )
+
+    # ------------------------------------------------------------------ #
+    def create_job(self, req: CreateJobRequest) -> Job:
+        key = req.idempotency_key or f"{req.tenant_id}:{req.source_path}:{new_id('k')}"
+        existing = self.job_store.find_by_idempotency(req.tenant_id, key)
+        if existing:
+            log.info("job.dedupe", job_id=existing.job_id, idempotency_key=key)
+            return existing
+
+        dry = self.settings.safety.dry_run if req.dry_run is None else req.dry_run
+        job = Job(
+            tenant_id=req.tenant_id, channel_id=req.channel_id,
+            idempotency_key=key, source_path=req.source_path,
+            source_uri=f"file://{req.source_path}",
+            prefs=_build_prefs(req, dry, self.settings),
+        )
+        job.state = JobState.VALIDATING
+        # Policy pre-check
+        if not dry and not self.settings.safety.auto_publish and req.auto_publish:
+            raise PolicyError("auto_publish requested but safety.auto_publish is false in config.")
+        self.job_store.upsert(job)
+        log.info("job.created", job_id=job.job_id, dry_run=dry)
+        return job
+
+    # ------------------------------------------------------------------ #
+    def process(self, job: Job) -> Job:
+        """Run steps from the cursor to completion (or a pause)."""
+        ctx = self._ctx(job)
+        bind_job(tenant_id=job.tenant_id, job_id=job.job_id)
+
+        # Re-hydrate typed objects from serialized job fields.
+        transcript = Transcript.model_validate(job.transcript) if job.transcript else None
+        tracks = SpeakerTracks.model_validate(job.speaker_tracks) if job.speaker_tracks else None
+        segments = [SceneSegment.model_validate(s) for s in job.segments]
+        profile = (
+            ChannelProfile.model_validate(job.channel_profile) if job.channel_profile
+            else self.profile_agent.read(ctx, job.channel_id)
+        )
+        candidates = [ClipCandidate.model_validate(c) for c in job.clip_candidates]
+        scored = [ScoredClip.model_validate(s) for s in job.scored_clips]
+        normalized = AssetRef.model_validate(job.normalized_ref) if job.normalized_ref else None
+        audio = AssetRef.model_validate(job.audio_ref) if job.audio_ref else None
+        audio_events = job.audio_events or {}
+
+        remaining = STEPS[STEPS.index(job.step_cursor.current_step):] \
+            if job.step_cursor.current_step in STEPS else STEPS
+
+        for step in remaining:
+            job.state = JobState(_state_for(step))
+            job.step_cursor.current_step = step
+            self.job_store.upsert(job)
+            log.info("job.step.start", step=step, job_id=job.job_id)
+            try:
+                if step == "ingest":
+                    normalized, audio = self.ingest.run(ctx, Path(job.source_path))
+                    job.normalized_ref = normalized.model_dump(mode="json")
+                    job.audio_ref = audio.model_dump(mode="json")
+                elif step == "transcribe":
+                    transcript = self.transcribe.run(ctx, audio, lang_hint=job.prefs.language)
+                    audio_events = ctx.registry.get(Capability.AUDIO_EVENTS).analyze(audio)
+                    job.transcript = transcript.model_dump(mode="json")
+                    job.audio_events = audio_events
+                elif step == "active_speaker":
+                    tracks = self.active_speaker.run(ctx, normalized, transcript)
+                    job.speaker_tracks = tracks.model_dump(mode="json")
+                elif step == "segment":
+                    segments = self.segment.run(ctx, normalized, transcript)
+                    job.segments = [s.model_dump(mode="json") for s in segments]
+                elif step == "discover":
+                    profile = self.profile_agent.read(ctx, job.channel_id)
+                    job.channel_profile = profile.model_dump(mode="json")
+                    candidates = self.discover.run(ctx, segments, transcript, tracks, profile, audio_events)
+                    job.clip_candidates = [c.model_dump(mode="json") for c in candidates]
+                elif step == "score":
+                    scored = self.scorer.run(ctx, candidates, transcript, profile, tracks)
+                    job.scored_clips = [s.model_dump(mode="json") for s in scored]
+                elif step == "select":
+                    ranked = sorted(scored, key=lambda s: s.score, reverse=True)
+                    selected = ranked[: max(1, job.prefs.max_per_source)]
+                    job.selected_clip_ids = [s.clip_id for s in selected]
+                elif step == "review":
+                    sel = [s for s in scored if s.clip_id in set(job.selected_clip_ids)] or scored
+                    decision = self.review.run(
+                        ctx, sel,
+                        auto_approve=job.prefs.auto_publish or self.settings.safety.dry_run,
+                    )
+                    if not decision.approved:
+                        job.state = JobState.INPUT_REQUIRED
+                        self.job_store.upsert(job)
+                        log.info("job.paused_for_review", job_id=job.job_id)
+                        return job
+                elif step == "compose":
+                    job.reels = []
+                    sel = [s for s in scored if s.clip_id in set(job.selected_clip_ids)] or scored
+                    for sc in sel:
+                        reel_ref, manifest = self.compose.run(ctx, sc, normalized, transcript, tracks)
+                        job.reels.append(ReelRecord(
+                            reel_id=manifest.reel_id, clip_id=sc.clip_id,
+                            asset_id=reel_ref.asset_id, video_uri=reel_ref.uri,
+                            manifest=manifest.model_dump(mode="json"),
+                            score=sc.score, sha256=manifest.sha256,
+                            ))
+                elif step == "thumbnail":
+                    for reel in job.reels:
+                        sc = next((s for s in scored if s.clip_id == reel.clip_id), scored[0] if scored else None)
+                        thumb = self.thumbnail.run(ctx, None, sc)
+                        reel.thumbnail_asset_id = thumb.asset_id
+                elif step == "publish":
+                    job.publish_state = self._publish(ctx, job, scored)
+                # mark completed
+                job.step_cursor.completed_steps.append(step)
+                job.step_cursor.last_step_task_id = new_id("tsk")
+                self.job_store.upsert(job)
+                log.info("job.step.done", step=step, job_id=job.job_id)
+            except Exception as e:  # noqa: BLE001
+                retriable = not isinstance(e, (PolicyError,))
+                job.state = JobState.FAILED
+                job.error = JobError(code=type(e).__name__, message=str(e), step=step, retriable=retriable)
+                self.job_store.upsert(job)
+                log.error("job.step.failed", step=step, job_id=job.job_id, error=str(e))
+                raise
+
+        job.state = JobState.COMPLETED
+        self.job_store.upsert(job)
+        log.info("job.completed", job_id=job.job_id, reels=len(job.reels))
+        return job
+
+    # ------------------------------------------------------------------ #
+    def _publish(self, ctx: StepContext, job: Job, scored: list[ScoredClip]) -> list[PublishState]:
+        states: list[PublishState] = []
+        conns = {c.platform: c for c in self.tenant_store.list_connections(job.tenant_id)}
+        for reel in job.reels:
+            sc = next((s for s in scored if s.clip_id == reel.clip_id), None)
+            m = reel.manifest
+            for platform in job.prefs.target_platforms:
+                reel_ref = AssetRef(
+                    asset_id=reel.asset_id, tenant_id=job.tenant_id, kind="reel", mime="video/mp4",
+                    width=m.get("width", 1080), height=m.get("height", 1920),
+                    duration_ms=m.get("duration_ms", 0),
+                    uri=self._reel_uri(ctx, reel.asset_id, platform, job.tenant_id),
+                )
+                thumb_ref = AssetRef(asset_id=reel.thumbnail_asset_id, tenant_id=job.tenant_id,
+                                     kind="thumb", mime="image/png") if reel.thumbnail_asset_id else None
+                conn = conns.get(platform)
+                post = PublishRequest(
+                    reel_ref=reel_ref, thumb_ref=thumb_ref,
+                    snippet={"title": (sc.candidate.hook_text if sc else "Reel")[:100],
+                             "description": (sc.candidate.body_text if sc else ""),
+                             "tags": (sc.candidate.score_breakdown.get("keywords", ["reels", "viral"])
+                                      if sc else ["reels", "viral"])},
+                    platform=platform, privacy=job.prefs.privacy,
+                    channel_id=job.channel_id,
+                    bio_link=self._bio_link(ctx, job),
+                    hook=(sc.candidate.hook_text if sc else ""), body=(sc.candidate.body_text if sc else ""),
+                )
+                agent = self.pub_yt if platform == "youtube" else self.pub_ig
+                review_state = conn.app_review_state if conn else "not_required"
+                result = agent.run(ctx, post, app_review_state=review_state)
+                states.append(PublishState(
+                    reel_id=reel.reel_id, platform=platform, status=result.status,
+                    external_id=result.external_id, posted_at=result.posted_at.isoformat() if result.posted_at else None,
+                    detail=result.detail,
+                ))
+        return states
+
+    def _reel_uri(self, ctx: StepContext, asset_id: str, platform: str, tenant_id: str) -> str:
+        # Instagram fetches server-side -> needs a public URL. YT reads the file we upload.
+        if platform == "instagram":
+            try:
+                return ctx.assets.signed_url(asset_id, tenant_id=tenant_id, public=True)
+            except Exception:  # noqa: BLE001
+                return f"asset://{asset_id}"
+        return f"asset://{asset_id}"
+
+    def _bio_link(self, ctx: StepContext, job: Job) -> str:
+        for ch in self.tenant_store.list_channels(job.tenant_id):
+            if ch.platform == "instagram":
+                return ch.bio_link
+        return ""
+
+
+def _build_prefs(req: "CreateJobRequest", dry: bool, settings: Settings):  # noqa: N807
+    from reelforge.control.job import JobPrefs
+
+    return JobPrefs(
+        target_platforms=req.target_platforms or ["youtube", "instagram"],
+        language=req.language, max_per_source=req.max_per_source,
+        dry_run=dry, auto_publish=req.auto_publish,
+    )
+
+
+def _state_for(step: str) -> str:
+    return {
+        "ingest": "ingesting", "transcribe": "transcribing",
+        "active_speaker": "tracking_speakers", "segment": "segmenting",
+        "discover": "discovering", "score": "scoring", "select": "selecting",
+        "review": "awaiting_review", "compose": "composing",
+        "thumbnail": "thumbnailing", "publish": "publishing",
+    }.get(step, "submitted")

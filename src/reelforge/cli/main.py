@@ -1,0 +1,168 @@
+"""reelforge CLI — entrypoint for bootstrap, jobs, serving, and config.
+
+Phase 0 default is DRY-RUN (no posts, no heavy models). Every command respects
+the active config profile (default ``dryrun``); flip via ``REELFORGE_PROFILE=local``.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from reelforge.core.config import load_config
+from reelforge.core.logging import configure_logging, get_logger
+from reelforge.tenant.bootstrap import SELF_TENANT_ID, bootstrap_self_account
+from reelforge.tenant.store import get_tenant_store
+
+app = typer.Typer(no_args_is_help=True, add_completion=False, help="ReelForge CLI")
+job_app = typer.Typer(no_args_is_help=True, help="Manage pipeline jobs")
+app.add_typer(job_app, name="job")
+console = Console()
+log = get_logger("reelforge.cli")
+
+
+@app.callback()
+def _main() -> None:
+    configure_logging(json_logs=False, level="INFO")
+
+
+# --------------------------------------------------------------------------- #
+@app.command("bootstrap")
+def bootstrap(
+    self_account: bool = typer.Option(True, "--self", help="Seed the self/testing account."),
+    email: str = typer.Option("", "--email", help="Owner email."),
+) -> None:
+    """Seed your own account (tenant=self) with YouTube + Instagram channels."""
+    store = get_tenant_store()
+    t = bootstrap_self_account(store, owner_email=email)
+    console.print(f"[green]✓[/green] Bootstrapped tenant [bold]{t.tenant_id}[/bold]")
+    for ch in store.list_channels(SELF_TENANT_ID):
+        console.print(f"  • {ch.platform:<10} {ch.name}  (channel_id={ch.channel_id})")
+    console.print("\nChannels are PENDING (no real OAuth yet). Publishing runs DRY-RUN.")
+
+
+# --------------------------------------------------------------------------- #
+@job_app.command("create")
+def job_create(
+    source: Path = typer.Option(..., "--source", "-s", help="Path to source video."),
+    dry_run: bool | None = typer.Option(None, "--dry-run/--no-dry-run", help="Override dry-run."),
+    platforms: str = typer.Option("youtube,instagram", "--platforms", "-p"),
+    max_per_source: int = typer.Option(3, "--max", help="Max reels per source."),
+    auto_publish: bool = typer.Option(False, "--auto-publish"),
+    language: str | None = typer.Option(None, "--language", "-l"),
+    channel: str = typer.Option("", "--channel", help="Channel id (defaults to first YT channel)."),
+    tenant: str = typer.Option("self", "--tenant"),
+) -> None:
+    """Create + run a pipeline job end-to-end."""
+    from reelforge.control.orchestrator import CreateJobRequest, Orchestrator
+
+    if not source.exists():
+        console.print(f"[red]Source not found:[/red] {source}")
+        raise typer.Exit(1)
+
+    orch = Orchestrator()
+    if not channel:
+        chs = [c for c in orch.tenant_store.list_channels(tenant) if c.platform == "youtube"]
+        channel = chs[0].channel_id if chs else ""
+
+    req = CreateJobRequest(
+        source_path=str(source), tenant_id=tenant, channel_id=channel,
+        target_platforms=[p.strip() for p in platforms.split(",") if p.strip()],
+        max_per_source=max_per_source, language=language,
+        dry_run=dry_run, auto_publish=auto_publish,
+    )
+    job = orch.create_job(req)
+    job = orch.process(job)
+    _print_job(job)
+
+
+@job_app.command("list")
+def job_list(tenant: str = typer.Option("self", "--tenant")) -> None:
+    from reelforge.control.store import get_job_store
+
+    table = Table(title="Jobs")
+    for c in ("job_id", "state", "reels", "dry_run", "updated_at"):
+        table.add_column(c)
+    for j in get_job_store().list(tenant):
+        table.add_row(j.job_id, j.state.value, str(len(j.reels)),
+                      str(j.prefs.dry_run), j.updated_at.isoformat(timespec="seconds"))
+    console.print(table)
+
+
+@job_app.command("show")
+def job_show(job_id: str) -> None:
+    from reelforge.control.store import get_job_store
+
+    job = get_job_store().get(job_id)
+    if not job:
+        console.print(f"[red]No such job:[/red] {job_id}")
+        raise typer.Exit(1)
+    _print_job(job)
+    console.print("\n[dim]Full payload:[/dim]")
+    console.print_json(job.model_dump_json())
+
+
+# --------------------------------------------------------------------------- #
+@app.command("serve")
+def serve(
+    agent: str = typer.Argument(..., help="Agent name, e.g. orchestrator, transcription."),
+    port: int = typer.Option(7000, "--port"),
+    host: str = typer.Option("127.0.0.1", "--host"),
+) -> None:
+    """Serve an agent as a real A2A process (needs `uv sync --extra serve`)."""
+    try:
+        from reelforge.a2a.server import serve_agent
+    except ImportError as e:
+        console.print(f"[red]A2A serving requires extras:[/red] uv sync --extra serve\n  ({e})")
+        raise typer.Exit(1)
+    serve_agent(agent, host=host, port=port)
+
+
+@app.command("config")
+def config_show() -> None:
+    """Print the resolved configuration."""
+    s = load_config()
+    console.print_json(s.model_dump_json())
+
+
+@app.command("resume")
+def resume() -> None:
+    """Show build status and the next component to work on (see reelforge:resume skill)."""
+    board = Path("BUILD_BOARD.md")
+    if board.exists():
+        console.print("[bold]BUILD_BOARD.md[/bold] found. Next steps:")
+        console.print(board.read_text()[:2000])
+    else:
+        console.print("No BUILD_BOARD.md. Run from the reelforge repo root.")
+
+
+# --------------------------------------------------------------------------- #
+def _print_job(job) -> None:
+    console.rule(f"[bold]Job {job.job_id}[/bold] — state: [magenta]{job.state.value}[/magenta]")
+    console.print(f"source : {job.source_path}")
+    console.print(f"dry_run: {job.prefs.dry_run}   platforms: {','.join(job.prefs.target_platforms)}")
+    if job.reels:
+        t = Table(title="Reels")
+        for c in ("reel_id", "clip_id", "score", "duration_s", "asset_id"):
+            t.add_column(c)
+        for r in job.reels:
+            t.add_row(r.reel_id, r.clip_id, f"{r.score:.1f}",
+                      str(round(r.manifest.get("duration_ms", 0) / 1000, 1)), r.asset_id[:16] + "…")
+        console.print(t)
+    if job.publish_state:
+        t = Table(title="Publish state")
+        for c in ("reel_id", "platform", "status", "detail"):
+            t.add_column(c)
+        for p in job.publish_state:
+            t.add_row(p.reel_id[:12], p.platform, p.status, p.detail[:48])
+        console.print(t)
+    if job.error:
+        console.print(f"[red]error @ {job.error.step}:[/red] {job.error.message}")
+
+
+if __name__ == "__main__":  # pragma: no cover
+    app()

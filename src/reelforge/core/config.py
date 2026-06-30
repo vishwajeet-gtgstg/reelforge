@@ -1,0 +1,141 @@
+"""Configuration: TOML defaults layered with env overrides.
+
+Resolution order (later wins):
+  1. config/base.toml
+  2. config/<profile>.toml        (profile = "local" | "dryrun" | ...)
+  3. REELFORGE__SECTION__KEY env   (double-underscore -> nested)
+
+Env overrides let us keep secrets out of TOML and toggle behaviour per machine.
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from reelforge.core.errors import ConfigError
+
+
+class SafetySettings(BaseModel):
+    # Phase 0 invariant: dry-run is the default. Turning it off requires an explicit
+    # per-Job auto_publish flag AND a green safety gate (see control/fsm.py).
+    dry_run: bool = True
+    auto_publish: bool = False
+
+
+class PathsSettings(BaseModel):
+    data_dir: Path = Path("./data")
+    assets_dir: Path = Path("./data/assets")
+    db_path: Path = Path("./data/db/reelforge.db")
+    fileserver_public: Path = Path("./data/fileserver_public")
+
+
+class ControlSettings(BaseModel):
+    # M3 laptop guardrails (defaults, not options — see docs/components/subsystems/control_plane.md)
+    max_concurrent_jobs: int = 2
+    big_slots: int = 1
+    disk_watermark_gb: int = 20
+    job_wall_clock_minutes: int = 60
+    job_cost_ceiling_usd: float = 5.0
+
+
+class TenantSettings(BaseModel):
+    master_key: str = "dev-insecure-change-me"
+
+
+class ProvidersSettings(BaseModel):
+    # capability -> provider name. Overridden per-profile/tenant.
+    asr: str = "dryrun"
+    diarization: str = "dryrun"
+    active_speaker: str = "dryrun"
+    vision: str = "dryrun"
+    audio_events: str = "dryrun"
+    llm: str = "dryrun"
+    embedding: str = "dryrun"
+    image_gen: str = "dryrun"
+    tts: str = "dryrun"
+    video_gen: str = "dryrun"
+
+
+class FileserverSettings(BaseModel):
+    host: str = "127.0.0.1"
+    port: int = 7099
+    public_base_url: str = ""  # set to a cloudflared/ngrok URL for IG dev fetch
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="REELFORGE__", env_nested_delimiter="__")
+
+    safety: SafetySettings = SafetySettings()
+    paths: PathsSettings = PathsSettings()
+    control: ControlSettings = ControlSettings()
+    tenant: TenantSettings = TenantSettings()
+    providers: ProvidersSettings = ProvidersSettings()
+    fileserver: FileserverSettings = FileserverSettings()
+    profile: str = "dryrun"
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    out = dict(base)
+    for k, v in override.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def _read_toml(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    try:
+        with path.open("rb") as f:
+            return tomllib.load(f)
+    except Exception as e:  # noqa: BLE001
+        raise ConfigError(f"Failed to read TOML config {path}: {e}") from e
+
+
+def _env_overrides() -> dict[str, Any]:
+    """Collect REELFORGE__SECTION__KEY into a nested dict."""
+    out: dict[str, Any] = {}
+    for key, value in os.environ.items():
+        if not key.startswith("REELFORGE__"):
+            continue
+        parts = key.split("__")[1:]  # drop REELFORGE
+        if not parts:
+            continue
+        # Pydantic bool/int coercion happens at validate time; keep strings here.
+        d = out
+        for p in parts[:-1]:
+            d = d.setdefault(p.lower(), {})
+        d[parts[-1].lower()] = value
+    return out
+
+
+def load_config(
+    profile: str | None = None,
+    config_dir: Path | str | None = None,
+) -> Settings:
+    """Load merged config. ``profile`` defaults to the env profile or "dryrun"."""
+    if config_dir is None:
+        # config/ lives next to the project root (cwd when running the CLI).
+        config_dir = Path(os.environ.get("REELFORGE_CONFIG_DIR", "./config"))
+    config_dir = Path(config_dir)
+
+    if profile is None:
+        profile = os.environ.get("REELFORGE_PROFILE", "dryrun")
+
+    merged: dict[str, Any] = {"profile": profile}
+    merged = _deep_merge(merged, _read_toml(config_dir / "base.toml"))
+    merged = _deep_merge(merged, _read_toml(config_dir / f"{profile}.toml"))
+    merged = _deep_merge(merged, _env_overrides())
+
+    try:
+        return Settings.model_validate(merged)
+    except Exception as e:  # noqa: BLE001
+        raise ConfigError(f"Invalid configuration: {e}") from e

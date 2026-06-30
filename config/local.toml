@@ -1,0 +1,28 @@
+# Local profile (Apple M3 / 16GB). Used once real/local providers are wired in
+# Phase 1+. In Phase 0 this still routes to DryRun because no local impls exist yet;
+# flipping a capability here (e.g. asr = "faster-whisper") once a provider is
+# @provider-registered is the only change needed to go real.
+
+profile = "local"
+
+[safety]
+dry_run = false       # local profile is NOT dry-run by default (real processing)
+auto_publish = false
+
+[control]
+max_concurrent_jobs = 2
+big_slots = 1
+disk_watermark_gb = 20
+
+# Phase 1+ targets (left at dryrun until the impl + model are present):
+[providers]
+asr = "dryrun"          # -> "faster-whisper" (Phase 1)
+diarization = "dryrun"  # -> "pyannote-community-1" (Phase 1)
+active_speaker = "dryrun"  # -> "talknet" (Phase 2)
+vision = "dryrun"       # -> "opencv-mediapipe" (Phase 2)
+audio_events = "dryrun" # -> "opensmile" (Phase 1)
+llm = "dryrun"          # -> "ollama-qwen3" via LiteLLM (Phase 3)
+embedding = "dryrun"    # -> "bge-small" (Phase 3)
+image_gen = "dryrun"    # -> "flux-schnell" (Phase 4)
+tts = "dryrun"          # -> "cosyvoice2" (Phase 8)
+video_gen = "dryrun"    # -> "ltx-video" (Phase 8)

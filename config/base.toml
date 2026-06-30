@@ -1,0 +1,43 @@
+# Base config (defaults). Overlaid by the active profile (local|dryrun) and env.
+# Env overrides: REELFORGE__SECTION__KEY (double-underscore -> nested).
+
+profile = "base"
+
+[safety]
+dry_run = true        # Phase 0 invariant: dry-run is the default
+auto_publish = false
+
+[paths]
+data_dir = "./data"
+assets_dir = "./data/assets"
+db_path = "./data/db/reelforge.db"
+fileserver_public = "./data/fileserver_public"
+
+[control]
+max_concurrent_jobs = 2   # M3 guardrail
+big_slots = 1             # never run two heavy models at once
+disk_watermark_gb = 20
+job_wall_clock_minutes = 60
+job_cost_ceiling_usd = 5.0
+
+[tenant]
+master_key = "dev-insecure-change-me"
+
+[fileserver]
+host = "127.0.0.1"
+port = 7099
+public_base_url = ""      # set to a cloudflared/ngrok URL for IG dev fetch
+
+# All capabilities default to the DryRun provider. Flip per-capability in
+# local.toml (Phase 1+) once a real/local impl is registered.
+[providers]
+asr = "dryrun"
+diarization = "dryrun"
+active_speaker = "dryrun"
+vision = "dryrun"
+audio_events = "dryrun"
+llm = "dryrun"
+embedding = "dryrun"
+image_gen = "dryrun"
+tts = "dryrun"
+video_gen = "dryrun"

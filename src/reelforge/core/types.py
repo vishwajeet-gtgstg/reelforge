@@ -1,0 +1,242 @@
+"""Canonical pipeline data models — the contracts that flow between agents.
+
+These mirror docs/contracts/*.schema.json. Every A2A DataPart exchanged between
+agents is one of these (or a list of them), serialised as JSON. Media is NEVER
+inlined here — it travels as AssetRef.uri (FilePart{uri}).
+
+Design note: fields use ms timestamps (int) for sub-second alignment; ratios are
+0..1 floats (matches YouTube Analytics elapsedVideoTimeRatio/audienceWatchRatio).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from reelforge.core.ids import clip_id, reel_id
+
+# --------------------------------------------------------------------------- #
+# Assets
+# --------------------------------------------------------------------------- #
+
+
+class AssetRef(BaseModel):
+    """A handle to content-addressed media in the asset store."""
+
+    asset_id: str  # == sha256 hex
+    tenant_id: str
+    kind: Literal["video", "audio", "image", "reel", "thumb", "data"]
+    mime: str = "application/octet-stream"
+    size_bytes: int = 0
+    original_name: str = ""
+    uri: str = ""  # asset://<asset_id> (internal) or https:// (cross-boundary)
+    duration_ms: int | None = None
+    width: int | None = None
+    height: int | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+# --------------------------------------------------------------------------- #
+# Transcription
+# --------------------------------------------------------------------------- #
+
+
+class Word(BaseModel):
+    start_ms: int
+    end_ms: int
+    text: str
+    lang: str | None = None  # for code-switched (Hinglish) segments
+    score: float | None = None
+
+
+class TranscriptSegment(BaseModel):
+    seg_id: str
+    start_ms: int
+    end_ms: int
+    text: str
+    speaker: str | None = None
+    words: list[Word] = Field(default_factory=list)
+
+
+class Diarization(BaseModel):
+    speakers: list[str] = Field(default_factory=list)
+
+
+class Transcript(BaseModel):
+    asset_id: str
+    segments: list[TranscriptSegment] = Field(default_factory=list)
+    detected_langs: list[str] = Field(default_factory=list)
+    diarization: Diarization = Field(default_factory=Diarization)
+
+
+# --------------------------------------------------------------------------- #
+# Active speaker / vision
+# --------------------------------------------------------------------------- #
+
+
+class ReframeHint(BaseModel):
+    """How to crop a landscape frame to 9:16 while keeping the active speaker."""
+
+    crop_x: float = 0.5  # 0..1 horizontal center
+    crop_y: float = 0.5  # 0..1 vertical center
+    scale: float = 1.0
+    confidence: float = 1.0
+
+
+class SpeakerTrack(BaseModel):
+    track_id: str
+    speaker: str | None
+    is_active: list[tuple[int, int]] = Field(default_factory=list)  # [start_ms, end_ms]
+    reframe_hint: ReframeHint = Field(default_factory=ReframeHint)
+
+
+class SpeakerTracks(BaseModel):
+    tracks: list[SpeakerTrack] = Field(default_factory=list)
+
+
+class SceneSegment(BaseModel):
+    seg_id: str
+    start_ms: int
+    end_ms: int
+    shot_type: str = "unknown"
+    scene_label: str = ""
+    keywords: list[str] = Field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- #
+# Clips & scoring
+# --------------------------------------------------------------------------- #
+
+
+class ClipCandidate(BaseModel):
+    clip_id: str = Field(default_factory=clip_id)
+    start_ms: int
+    end_ms: int
+    hook_text: str = ""
+    body_text: str = ""
+    cta_text: str = ""
+    why: list[str] = Field(default_factory=list)  # human-readable rationale
+    score_breakdown: dict[str, float] = Field(default_factory=dict)
+
+
+class ViralityFactor(BaseModel):
+    name: str  # e.g. "hook_strength", "pacing", "face_time"
+    weight: float
+    value: float  # 0..1
+    explanation: str = ""
+
+
+class ScoredClip(BaseModel):
+    clip_id: str
+    score: float = Field(ge=0, le=100)  # composite 0..100
+    factors: list[ViralityFactor] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    candidate: ClipCandidate = Field(default_factory=lambda: ClipCandidate(start_ms=0, end_ms=0))
+
+
+# --------------------------------------------------------------------------- #
+# Rendered reel
+# --------------------------------------------------------------------------- #
+
+
+class Caption(BaseModel):
+    start_ms: int
+    end_ms: int
+    words: list[str] = Field(default_factory=list)
+    style: str = "default"
+    emoji: str | None = None
+    face_safe: bool = True
+
+
+class Broll(BaseModel):
+    in_ms: int
+    out_ms: int
+    source: Literal["gen", "source", "stock"] = "gen"
+    uri: str = ""
+
+
+class ReelManifest(BaseModel):
+    reel_id: str = Field(default_factory=reel_id)
+    source_job_id: str = ""
+    sha256: str = ""
+    duration_ms: int = 0
+    fps: float = 30.0
+    codec: str = "h264"
+    width: int = 1080
+    height: int = 1920
+    lufs: float | None = None
+    captions: list[Caption] = Field(default_factory=list)
+    broll: list[Broll] = Field(default_factory=list)
+    hook: dict = Field(default_factory=dict)  # {text, ms_range, kind}
+    cta: dict = Field(default_factory=dict)  # {text, ms_range, link_in_bio}
+    reframes: list[dict] = Field(default_factory=list)
+    language: str = "en"
+    policy_checks: list[dict] = Field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- #
+# Retention & learning
+# --------------------------------------------------------------------------- #
+
+
+class RetentionPoint(BaseModel):
+    elapsed_ratio: float  # 0..1
+    watch_ratio: float  # audienceWatchRatio
+
+
+class RetentionSnapshot(BaseModel):
+    video_id: str
+    channel_id: str
+    curve: list[RetentionPoint] = Field(default_factory=list)
+    relative_retention: float | None = None
+    spikes: list[tuple[float, float]] = Field(default_factory=list)  # (elapsed_ratio, watch_ratio)
+    aligned_moments: list[dict] = Field(default_factory=list)  # spike/drop -> transcript moment
+    fetched_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class ChannelProfile(BaseModel):
+    channel_id: str
+    version: int = 1
+    avg_hook_len_ms: int = 2500
+    pacing_cuts_per_min: float = 12.0
+    target_durations_ms: list[int] = Field(default_factory=lambda: [30000, 45000, 60000])
+    topic_affinity: dict[str, float] = Field(default_factory=dict)
+    top_hooks: list[str] = Field(default_factory=list)
+    caption_style: str = "word_karaoke"
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+# --------------------------------------------------------------------------- #
+# Publishing
+# --------------------------------------------------------------------------- #
+
+
+class Snippet(BaseModel):
+    title: str = ""
+    description: str = ""
+    tags: list[str] = Field(default_factory=list)
+    category_id: str = "22"  # YT People & Blogs
+
+
+class PublishRequest(BaseModel):
+    reel_ref: AssetRef
+    thumb_ref: AssetRef | None = None
+    snippet: Snippet = Field(default_factory=Snippet)
+    platform: Literal["youtube", "instagram", "dryrun"] = "dryrun"
+    privacy: Literal["public", "unlisted", "private"] = "private"
+    schedule_at: datetime | None = None  # UTC
+    channel_id: str = ""
+    bio_link: str = ""  # for IG link-in-bio CTA
+    hook: str = ""  # first-line hook (for description/caption templating)
+    body: str = ""  # body text (for description/caption templating)
+
+
+class PublishResult(BaseModel):
+    platform: str
+    external_id: str | None = None
+    status: Literal["published", "scheduled", "dryrun", "failed"] = "dryrun"
+    posted_at: datetime | None = None
+    quota_used: int = 0
+    detail: str = ""
