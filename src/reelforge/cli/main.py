@@ -131,28 +131,43 @@ def config_show() -> None:
 
 @app.command("auth")
 def auth(
-    platform: str = typer.Argument(..., help="youtube (instagram = Phase 5.2)"),
+    platform: str = typer.Argument(..., help="youtube | instagram"),
     client_secrets: Path = typer.Option(None, "--client-secrets", "-c",
-                                        help="Path to Google client_secret.json"),
+                                        help="YouTube: path to Google client_secret.json"),
     port: int = typer.Option(8080, "--port"),
+    token: str = typer.Option(None, "--token", help="Instagram: long-lived Page access token"),
+    ig_user_id: str = typer.Option(None, "--ig-user-id", help="Instagram: IG Business user id"),
+    approved: bool = typer.Option(False, "--approved", help="Instagram: assert Meta App Review is complete"),
 ) -> None:
-    """Run the OAuth consent flow and store an encrypted token (activates the connection)."""
+    """Store credentials and activate a platform connection (encrypted at rest)."""
     from datetime import datetime, timezone
 
     from reelforge.tenant.crypto import encrypt
     from reelforge.tenant.models import ConnStatus
     from reelforge.tenant.store import get_tenant_store
 
-    if platform != "youtube":
-        console.print("[yellow]Instagram auth is Phase 5.2 (needs Meta App Review).[/yellow]")
-        raise typer.Exit(0)
+    settings = load_config()
+    store = get_tenant_store(settings)
+
+    if platform == "youtube":
+        _auth_youtube(client_secrets, port, settings, store)
+    elif platform == "instagram":
+        _auth_instagram(token, ig_user_id, approved, settings, store)
+    else:
+        console.print(f"[red]Unknown platform:[/red] {platform}")
+        raise typer.Exit(1)
+
+
+def _auth_youtube(client_secrets: Path, port: int, settings, store) -> None:
+    from datetime import datetime, timezone
+
+    from reelforge.tenant.crypto import encrypt
+    from reelforge.tenant.models import ConnStatus
+
     if not client_secrets or not client_secrets.exists():
         console.print("[red]Provide --client-secrets <client_secret.json>[/red] "
                       "(Google Cloud Console > OAuth client).")
         raise typer.Exit(1)
-
-    settings = load_config()
-    store = get_tenant_store(settings)
     from reelforge.publish.oauth import _YT_SCOPES, run_youtube_consent
 
     console.print("[bold]Starting YouTube OAuth…[/bold] (a browser will open)")
@@ -183,6 +198,45 @@ def auth(
     conn.status = ConnStatus.ACTIVE
     store.upsert_connection(conn)
     console.print(f"[green]✓[/green] YouTube connected. Connection is now ACTIVE (tenant=self).")
+
+
+def _auth_instagram(token: str | None, ig_user_id: str | None, approved: bool,
+                    settings, store) -> None:
+    from reelforge.tenant.crypto import encrypt
+    from reelforge.tenant.models import ConnStatus
+
+    if not token or not ig_user_id:
+        console.print("[red]Instagram needs --token <page_access_token> and --ig-user-id <id>.[/red]\n"
+                      "Get them from the Meta Graph API Explorer (docs/runbooks/app-review.md).")
+        raise typer.Exit(1)
+    conns = [c for c in store.list_connections("self") if c.platform == "instagram"]
+    if not conns:
+        console.print("[red]No Instagram channel. Run `reelforge bootstrap --self` first.[/red]")
+        raise typer.Exit(1)
+    conn = conns[0]
+    channels = [c for c in store.list_channels("self") if c.channel_id == conn.channel_id]
+    if channels:
+        channels[0].external_id = ig_user_id
+        store.upsert_channel(channels[0])
+    tok = store.get_token(conn.oauth_token_id)
+    if tok is None:
+        from reelforge.core.ids import token_id
+        from reelforge.tenant.models import OAuthToken
+
+        tok = OAuthToken(token_id=token_id(), tenant_id="self", channel_id=conn.channel_id, provider="instagram")
+    tok.access_token_enc = encrypt(token, master_key=settings.tenant.master_key, tenant_id="self")
+    tok.provider = "instagram"
+    store.upsert_token(tok)
+
+    conn.oauth_token_id = tok.token_id
+    conn.status = ConnStatus.ACTIVE
+    conn.app_review_state = "approved" if approved else "pending"
+    store.upsert_connection(conn)
+    if approved:
+        console.print("[green]✓[/green] Instagram connected + marked App-Review approved (tenant=self).")
+    else:
+        console.print("[yellow]✓ Token stored, but app_review_state=pending.[/yellow] Without --approved "
+                      "the selector keeps IG on DryRun until Meta App Review is complete.")
 
 
 @app.command("resume")

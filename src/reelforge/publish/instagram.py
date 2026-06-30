@@ -1,24 +1,56 @@
-"""Instagram publisher — REAL 2-step Reels publish lands in Phase 5.
+"""Instagram publisher — REAL 2-step Reels publish via the Meta Graph API (Phase 5.2).
 
-Phase 5 flow (docs/components/agents/publishing_instagram.md):
+Flow (Content Publishing API):
   1. POST /{ig-user-id}/media  (media_type=REELS, PUBLIC https video_url, caption,
      cover_url, share_to_feed=true) -> creation_id
-  2. POST /{ig-user-id}/media_publish?creation_id=... -> published
-Requires Business/Creator account + FB Page + Meta App Review for
-`instagram_content_publish` (weeks of lead time). Until app_review_state=approved,
-the selector falls back to DryRunPublisher automatically.
+  2. POST /{ig-user-id}/media_publish?creation_id= -> published
 
-Hard rules (validate, real now): <=90s, 9:16, min width 320, PUBLIC downloadable
-URL (no asset://), no clickable caption links (link-in-bio), Reels can't be
-carousel items, 100 posts/24h.
+Credential-gated: needs an approved connection (Business/Creator account + FB Page +
+Meta App Review for `instagram_content_publish`) and a stored Page access token. The
+video URL MUST be public+downloadable (AssetStore signed_url(public=True), behind
+cloudflared in dev). Until approved, the selector falls back to DryRunPublisher.
 """
 
 from __future__ import annotations
 
-from reelforge.core.errors import NonRetriableError
+from datetime import datetime, timezone
+
+import httpx
+
+from reelforge.core.config import load_config
+from reelforge.core.errors import AuthRequiredError, NonRetriableError
+from reelforge.core.logging import get_logger
 from reelforge.core.types import PublishRequest, PublishResult
 from reelforge.publish.base import Publisher, PublisherError, ValidationIssue
 from reelforge.publish.rules import validate_instagram
+from reelforge.publish.templating import build_caption
+from reelforge.tenant.models import ConnStatus
+from reelforge.tenant.store import get_tenant_store
+
+log = get_logger("reelforge.publish.instagram")
+
+GRAPH_VERSION = "v21.0"
+GRAPH_BASE = f"https://graph.facebook.com/{GRAPH_VERSION}"
+QUOTA_PER_POST = 1  # IG counts posts; 100/rolling 24h
+
+
+def _graph_post(path: str, *, data: dict, token: str) -> dict:
+    """Indirection so tests can monkeypatch the Meta API call."""
+    r = httpx.post(f"{GRAPH_BASE}{path}", data={**data, "access_token": token}, timeout=120)
+    try:
+        body = r.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    if r.status_code >= 400 or "error" in body:
+        raise NonRetriableError(f"Instagram API error ({r.status_code}): {body.get('error', body)}")
+    return body
+
+
+def _approved_connection(store, tenant_id: str):
+    for c in store.list_connections(tenant_id):
+        if c.platform == "instagram" and c.status == ConnStatus.ACTIVE and c.app_review_state == "approved":
+            return c
+    return None
 
 
 class InstagramPublisher:
@@ -31,13 +63,67 @@ class InstagramPublisher:
         return validate_instagram(post)
 
     def publish(self, post: PublishRequest, *, tenant_id: str) -> PublishResult:
-        raise NonRetriableError(
-            "Instagram real publish is Phase 5 work and requires Meta App Review. "
-            "Run with --dry-run, or complete runbooks/app-review.md + oauth-setup.md."
+        errors = [i for i in self.validate(post) if i.severity == "error"]
+        if errors:
+            raise PublisherError("Instagram validation: " + "; ".join(i.message for i in errors))
+
+        settings = load_config()
+        store = get_tenant_store(settings)
+        conn = _approved_connection(store, tenant_id)
+        if not conn:
+            raise NonRetriableError(
+                "No approved Instagram connection. Complete Meta App Review and run: "
+                "reelforge auth instagram --token <page_token> --ig-user-id <id> --approved"
+            )
+        token = store.get_token(conn.oauth_token_id)
+        if not token or not token.access_token_enc:
+            raise AuthRequiredError("No Instagram Page token. Run: reelforge auth instagram ...")
+
+        from reelforge.tenant.crypto import decrypt
+
+        page_token = decrypt(token.access_token_enc, master_key=settings.tenant.master_key, tenant_id=tenant_id)
+
+        # IG user id is stored on the channel (external_id).
+        channel = next((c for c in store.list_channels(tenant_id) if c.channel_id == conn.channel_id), None)
+        ig_user_id = channel.external_id if channel else ""
+        if not ig_user_id:
+            raise NonRetriableError("No ig-user-id on the Instagram channel (set via --ig-user-id).")
+
+        video_url = post.reel_ref.uri or ""
+        if not video_url.startswith("https://"):
+            raise NonRetriableError(
+                "Instagram needs a PUBLIC https video_url. Run the fileserver behind cloudflared "
+                "(docs/runbooks/ngrok-dev.md) and set REELFORGE__FILESERVER__PUBLIC_BASE_URL."
+            )
+
+        caption = build_caption(snippet=post.snippet, hook=post.hook, body=post.body, bio_link=post.bio_link)
+        cover_url = post.thumb_ref.uri if post.thumb_ref else None
+
+        log.info("instagram.container_start", ig_user_id=ig_user_id, video_url=video_url[:60])
+        step1 = _graph_post(
+            f"/{ig_user_id}/media",
+            data={"media_type": "REELS", "video_url": video_url, "caption": caption,
+                  "share_to_feed": "true", **({"cover_url": cover_url} if cover_url else {})},
+            token=page_token,
+        )
+        creation_id = step1.get("id")
+        if not creation_id:
+            raise NonRetriableError(f"Instagram did not return a creation_id: {step1}")
+
+        step2 = _graph_post(f"/{ig_user_id}/media_publish", data={"creation_id": creation_id}, token=page_token)
+        media_id = step2.get("id")
+
+        conn.quota_used_today += QUOTA_PER_POST
+        store.upsert_connection(conn)
+        log.info("instagram.published", media_id=media_id, quota=conn.quota_used_today)
+        return PublishResult(
+            platform="instagram", external_id=media_id, status="published",
+            posted_at=datetime.now(timezone.utc), quota_used=QUOTA_PER_POST,
+            detail="caption has no clickable links — CTA uses link-in-bio",
         )
 
     def status(self, external_id: str, *, tenant_id: str) -> str:
-        raise PublisherError("Phase 5")
+        raise PublisherError("Phase 5.3: media status check")
 
     def delete(self, external_id: str, *, tenant_id: str) -> None:
-        raise PublisherError("Phase 5")
+        raise PublisherError("Phase 5.3: media delete")

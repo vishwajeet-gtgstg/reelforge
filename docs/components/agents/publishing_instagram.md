@@ -14,12 +14,22 @@ acceptance_tests: [tests/unit/test_publish.py, tests/integration/test_pipeline.p
 ## Purpose
 2-step Reels publish. `validate()` enforces REAL rules now; `publish()` is Phase 5.
 
-## Phase 5 flow
-1. `POST /{ig-user-id}/media` (`media_type=REELS`, **public HTTPS** `video_url`, `caption`,
-   `cover_url`, `share_to_feed=true`) → `creation_id`.
-2. `POST /{ig-user-id}/media_publish?creation_id=` → published.
-Requires Business/Creator account + FB Page + Meta App Review (`instagram_content_publish`).
-Until `app_review_state=approved`, the selector auto-falls-back to DryRunPublisher.
+## Status: ✅ implemented (Phase 5.2)
+`reelforge publish/instagram.py` does the real 2-step publish (container → media_publish)
+via the Meta Graph API (v21.0), with caption templating (link-in-bio), cover image, and
+quota tracking. App-Review-gated: the selector only routes here when the connection is
+ACTIVE **and** `app_review_state="approved"`; otherwise DryRunPublisher. Live path is
+canonical but **unverified against the live API** (no Meta creds in CI) — mocked test
+covers the 2-step request shape + quota.
+
+## Auth
+```
+reelforge auth instagram --token <page_access_token> --ig-user-id <id> --approved
+```
+(Page token + ig-user-id from the Meta Graph API Explorer; `--approved` asserts App Review
+is complete. Without it, IG stays on DryRun.)
+
+## Hard rules (validate, real now)
 
 ## Hard rules (validate, real now)
 ≤90s · 9:16 · min width 320 · **public downloadable URL** (no `asset://`) · **no caption

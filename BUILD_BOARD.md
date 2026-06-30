@@ -78,7 +78,8 @@ v1.0 agent card; `uv run pytest` = 19 passed.
 | **5.1** real `YouTubePublisher` (resumable videos.insert + thumbnails + quota) | ✅ | `reelforge auth youtube --client-secrets ...` activates; credential-gated |
 | **5.1** OAuth: consent flow + encrypted token store + auto-refresh | ✅ | AES-GCM at rest; naive-UTC expiry for google-auth |
 | **5.1** tests (crypto, gating, mocked upload + quota) | ✅ | 31 passed, 1 skipped |
-| **5.2** real `InstagramPublisher` (2-step Reels; needs App Review) | ⬜ | Meta Graph API; cloudflared dev fetch |
+| **5.2** real `InstagramPublisher` (2-step Reels; Meta Graph) | ✅ | `reelforge auth instagram --token ... --ig-user-id ... --approved`; App-Review-gated |
+| **5.2** tests (mocked 2-step, gating, public-URL) | ✅ | 34 passed, 1 skipped |
 | **5.3** HITL review gate before real publish + cadence/safety caps | ⬜ | — |
 
 ## Phase 6 — Retention feedback loop + channel learning ⬜
@@ -92,9 +93,9 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 5.1 complete — real YouTube publishing (resumable upload + thumbnails
-+ quota) with OAuth consent flow + encrypted token store + auto-refresh. Credential-gated:
-stays DryRun until `reelforge auth youtube --client-secrets <client_secret.json>`. 31 tests
-green, 1 skipped. To publish for real: bootstrap → `reelforge auth youtube` → run with
-`REELFORGE_PROFILE=local` and `safety.dry_run=false`.
-Next: Phase 5.2 Instagram (needs App Review), Phase 1.2 diarization (torch), Phase 2.3 safe-zone validator.
+**Last updated:** Phase 5.2 complete — real Instagram publishing (2-step Reels via Meta
+Graph API; App-Review-gated; needs public HTTPS video_url). Both YouTube + Instagram now
+have real, credential-gated publishers. 34 tests green, 1 skipped.
+To go fully live: `reelforge auth youtube --client-secrets …` (+ `reelforge auth instagram …`
+after Meta App Review), then run with `REELFORGE__SAFETY__DRY_RUN=false`.
+Next: Phase 5.3 HITL/safety gate polish, Phase 1.2 diarization (torch), Phase 2.3 safe-zone validator.
