@@ -23,4 +23,5 @@ CFR H.264/AAC master, extract real audio, VAD pre-pass.
 4. Disk near-full → `disk_watermark_gb` pauses ingestion.
 
 ## Build / Acceptance
-`agents/ingestion.py`; e2e produces normalized + audio AssetRefs.
+`agents/ingestion.py`; e2e produces normalized + REAL audio AssetRefs (ffmpeg 16k mono;
+placeholder fallback if ffmpeg absent). Verified by `tests/integration/test_pipeline_real_asr.py`.

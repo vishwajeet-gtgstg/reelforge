@@ -69,11 +69,12 @@ def test_media_producers_materialise_assets():
         assert ref.asset_id and ref.asset_id != ""
 
 
-def test_registry_forces_dryrun_when_safety_on():
+def test_registry_dryrun_all_forces_dryrun():
+    # dryrun profile sets providers.dryrun_all=true -> every capability is DryRun,
+    # decoupled from safety.dry_run (which only governs publishing).
     reg = get_registry(load_config())  # dryrun profile
     for cap in Capability:
-        inst = reg.get(cap)
-        assert inst.meta.name == "dryrun"
+        assert reg.get(cap).meta.name == "dryrun"
 
 
 def test_retention_snapshot_has_spikes():

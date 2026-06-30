@@ -49,6 +49,10 @@ class TenantSettings(BaseModel):
 
 
 class ProvidersSettings(BaseModel):
+    # Force EVERY capability to its DryRun impl regardless of per-capability config.
+    # Decoupled from safety.dry_run (which controls PUBLISHING) so you can run real
+    # providers while still dry-running posts — exactly what Phase 1 needs.
+    dryrun_all: bool = False
     # capability -> provider name. Overridden per-profile/tenant.
     asr: str = "dryrun"
     diarization: str = "dryrun"
@@ -60,6 +64,9 @@ class ProvidersSettings(BaseModel):
     image_gen: str = "dryrun"
     tts: str = "dryrun"
     video_gen: str = "dryrun"
+    # Per-provider tuning tables (free-form; read by each provider impl). TOML tables
+    # like [providers.asr_faster_whisper] land here as dicts.
+    asr_faster_whisper: dict[str, Any] = Field(default_factory=dict)
 
 
 class FileserverSettings(BaseModel):

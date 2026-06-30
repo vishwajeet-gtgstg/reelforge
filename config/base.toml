@@ -31,6 +31,7 @@ public_base_url = ""      # set to a cloudflared/ngrok URL for IG dev fetch
 # All capabilities default to the DryRun provider. Flip per-capability in
 # local.toml (Phase 1+) once a real/local impl is registered.
 [providers]
+dryrun_all = true       # base default: all providers DryRun (decoupled from publishing)
 asr = "dryrun"
 diarization = "dryrun"
 active_speaker = "dryrun"

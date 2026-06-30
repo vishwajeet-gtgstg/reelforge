@@ -27,16 +27,17 @@
 → COMPLETED, 2 reels scored, dry-run published to YT+IG; `serve` exposes a valid
 v1.0 agent card; `uv run pytest` = 19 passed.
 
-## Phase 1 — Real ingestion + transcription (local) ⬜
+## Phase 1 — Real ingestion + transcription (local) 🚧
 
-| Component | Status | Blocked by |
+| Component | Status | Notes |
 |---|---|---|
-| uv env: torch(MPS)/opencv/ffmpeg-python/faster-whisper/pyannote-community-1/opensmile | ⬜ | nothing |
-| `ASRProvider` impl `faster-whisper` | ⬜ | env |
-| `DiarizationProvider` impl `pyannote-community-1` (HF_TOKEN) | ⬜ | env |
-| `AudioEventsProvider` impl `opensmile` | ⬜ | env |
-| flip `config/local.toml`: asr/diarization/audio_events | ⬜ | impls |
-| docs/components/providers/{asr,diarization,audio_events}.md | ⬜ | — |
+| **1.1** real `ASRProvider` `faster-whisper` (CPU int8, no torch) | ✅ | transcripts real speech; `config/local.toml asr=faster-whisper` |
+| **1.1** ingestion extracts REAL audio (ffmpeg 16k mono) | ✅ | feeds ASR/audio_events; falls back to placeholder if no ffmpeg |
+| **1.1** decouple `providers.dryrun_all` from `safety.dry_run` | ✅ | real providers can run with dry-run publish |
+| **1.1** speech sample + tests (unit + integration) | ✅ | 21 tests green |
+| **1.2** `DiarizationProvider` `pyannote-community-1` (needs torch + HF_TOKEN) | ⬜ | heavier install; deferred to protect 16GB laptop |
+| **1.3** `AudioEventsProvider` `opensmile` | ⬜ | energy/laughs/emphasis |
+| flip `config/local.toml`: diarization/audio_events | ⬜ | impls |
 
 ## Phase 2 — Vision + segmentation + active-speaker ⬜
 opencv+MediaPipe+InsightFace vision provider · TalkNet-ASD active-speaker · reframe safe-zone validator.
@@ -61,4 +62,6 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 0 complete. Next action: Phase 1 — `reelforge:add-provider` for `asr` (`faster-whisper`).
+**Last updated:** Phase 1.1 complete — real faster-whisper ASR wired (21 tests green).
+Next action: Phase 1.2 — `DiarizationProvider` (`pyannote-community-1`, needs torch + HF_TOKEN),
+or Phase 2 vision/active-speaker. Try it: `REELFORGE_PROFILE=local uv run reelforge job create --source tests/golden/sample_speech.mp4 --dry-run`.

@@ -44,6 +44,8 @@ def provider(meta: ProviderMeta):
         if meta.name in cap_map:
             raise ConfigError(f"Duplicate provider '{meta.name}' for {meta.capability.value}")
         cap_map[meta.name] = cls
+        # Attach meta to the class so callers/registry can read `inst.meta` uniformly.
+        cls.meta = meta
         log.debug("provider.registered", capability=meta.capability.value, name=meta.name,
                   license=meta.license.value, tier=meta.tier.value)
         return cls
@@ -57,7 +59,19 @@ def _register_dryrun() -> None:
         _REGISTRY.setdefault(cap, {})["dryrun"] = cls
 
 
+# Auto-import real provider modules so their @provider decorators fire. Each import is
+# cheap (heavy deps load lazily on first use); guarded so a missing optional dep can't
+# crash the registry (that capability just falls back to DryRun).
+def _register_real() -> None:
+    for mod in ("reelforge.providers.asr_faster_whisper",):
+        try:
+            __import__(mod)
+        except Exception as e:  # noqa: BLE001
+            log.debug("provider.module_unavailable", module=mod, error=str(e))
+
+
 _register_dryrun()
+_register_real()
 
 
 def _license_allowed(meta: ProviderMeta, settings: Settings) -> bool:
@@ -83,8 +97,10 @@ class ProviderRegistry:
     def __init__(self, settings: Settings, tenant_id: str = "self") -> None:
         self.settings = settings
         self.tenant_id = tenant_id
-        # Dry-run safety invariant: if safety.dry_run is true, force dryrun everywhere.
-        self.force_dryrun = bool(settings.safety.dry_run)
+        # Provider dry-run is decoupled from publishing dry-run (safety.dry_run).
+        # dryrun_all forces every capability to DryRun; otherwise each capability
+        # follows providers.<cap>. This lets Phase 1 run real ASR with dry-run posts.
+        self.force_dryrun = bool(getattr(settings.providers, "dryrun_all", False))
         self._instances: dict[tuple[Capability, str], Any] = {}
 
     def _instantiate(self, cap: Capability, name: str) -> Any:

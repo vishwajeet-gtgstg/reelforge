@@ -82,3 +82,26 @@ def isolated_orchestrator():
 
     bootstrap_self_account(get_tenant_store())
     return Orchestrator()
+
+
+@pytest.fixture
+def local_orchestrator():
+    """Orchestrator on the LOCAL profile: real providers where wired, dry-run publish."""
+    from reelforge.control.orchestrator import Orchestrator
+    from reelforge.core.config import load_config
+    from reelforge.tenant.bootstrap import bootstrap_self_account
+    from reelforge.tenant.store import get_tenant_store
+
+    bootstrap_self_account(get_tenant_store())
+    return Orchestrator(settings=load_config(profile="local"))
+
+
+@pytest.fixture
+def speech_source() -> Path:
+    """Committed real-speech sample (16.9s) for testing real ASR."""
+    p = REPO_ROOT / "tests" / "golden" / "sample_speech.mp4"
+    if not p.exists():
+        import pytest
+
+        pytest.skip("tests/golden/sample_speech.mp4 missing")
+    return p

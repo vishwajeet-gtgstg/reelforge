@@ -1,12 +1,12 @@
-# Local profile (Apple M3 / 16GB). Used once real/local providers are wired in
-# Phase 1+. In Phase 0 this still routes to DryRun because no local impls exist yet;
-# flipping a capability here (e.g. asr = "faster-whisper") once a provider is
-# @provider-registered is the only change needed to go real.
+# Local profile (Apple M3 / 16GB). REAL processing where a provider is wired,
+# but publishing stays DRY-RUN until Phase 5 (safety.dry_run=true => DryRunPublisher).
+# Flip a capability here once its impl is @provider-registered; that's the only change
+# needed to go real for that stage.
 
 profile = "local"
 
 [safety]
-dry_run = false       # local profile is NOT dry-run by default (real processing)
+dry_run = true        # dry-run PUBLISHING (no real posts) until Phase 5
 auto_publish = false
 
 [control]
@@ -14,15 +14,22 @@ max_concurrent_jobs = 2
 big_slots = 1
 disk_watermark_gb = 20
 
-# Phase 1+ targets (left at dryrun until the impl + model are present):
 [providers]
-asr = "dryrun"          # -> "faster-whisper" (Phase 1)
-diarization = "dryrun"  # -> "pyannote-community-1" (Phase 1)
+dryrun_all = false    # use the per-capability settings below
+asr = "faster-whisper"   # Phase 1.1 — real ASR (faster-whisper, CPU int8, no torch)
+diarization = "dryrun"   # -> "pyannote-community-1" (Phase 1.2, needs torch + HF_TOKEN)
 active_speaker = "dryrun"  # -> "talknet" (Phase 2)
 vision = "dryrun"       # -> "opencv-mediapipe" (Phase 2)
-audio_events = "dryrun" # -> "opensmile" (Phase 1)
+audio_events = "dryrun" # -> "opensmile" (Phase 1.3)
 llm = "dryrun"          # -> "ollama-qwen3" via LiteLLM (Phase 3)
 embedding = "dryrun"    # -> "bge-small" (Phase 3)
 image_gen = "dryrun"    # -> "flux-schnell" (Phase 4)
 tts = "dryrun"          # -> "cosyvoice2" (Phase 8)
 video_gen = "dryrun"    # -> "ltx-video" (Phase 8)
+
+# faster-whisper tuning (safe defaults for 16GB; bump to large-v3 on a GPU box)
+[providers.asr_faster_whisper]
+model = "small"        # tiny|base|small|medium|large-v3
+device = "cpu"         # cpu (int8) is safest on M3; "auto" may pick MPS
+compute_type = "int8"
+# language: omit to auto-detect (TOML has no null)
