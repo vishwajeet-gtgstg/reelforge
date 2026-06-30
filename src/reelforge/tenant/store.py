@@ -132,7 +132,24 @@ class TenantStore:
                  t.refreshed_at.isoformat() if t.refreshed_at else None),
             )
 
-    # --- platform connections -------------------------------------------- #
+    # --- oauth tokens ----------------------------------------------------- #
+    def get_token(self, token_id: str) -> OAuthToken | None:
+        row = self._conn.execute(
+            "SELECT * FROM oauth_tokens WHERE token_id=?", (token_id,)
+        ).fetchone()
+        if not row:
+            return None
+        return OAuthToken(
+            token_id=row["token_id"], tenant_id=row["tenant_id"], channel_id=row["channel_id"],
+            provider=row["provider"], access_token_enc=row["access_token_enc"],
+            refresh_token_enc=row["refresh_token_enc"],
+            expires_at=row["expires_at"],
+            scopes=json.loads(row["scopes"] or "[]"),
+            refreshed_at=row["refreshed_at"],
+        )
+
+    def token_for_connection(self, conn) -> OAuthToken | None:
+        return self.get_token(conn.oauth_token_id) if conn else None
     def upsert_connection(self, c: PlatformConnection) -> None:
         with _LOCK, self._conn:
             self._conn.execute(

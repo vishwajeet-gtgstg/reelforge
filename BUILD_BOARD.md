@@ -71,8 +71,15 @@ v1.0 agent card; `uv run pytest` = 19 passed.
 | **4.3** Flux.1-schnell B-roll + subject-locked thumbnails | ⬜ | diffusion; GPU-leaning — Phase 8 |
 | safety-zone caption validator (no face/UI overlap) | ⬜ | — |
 
-## Phase 5 — Publishing (real, gated) ⬜
-YouTube resumable upload + IG 2-step · OAuth runbook · App Review · cloudflared dev fetch · HITL gate.
+## Phase 5 — Publishing (real, gated) 🚧
+
+| Component | Status | Notes |
+|---|---|---|
+| **5.1** real `YouTubePublisher` (resumable videos.insert + thumbnails + quota) | ✅ | `reelforge auth youtube --client-secrets ...` activates; credential-gated |
+| **5.1** OAuth: consent flow + encrypted token store + auto-refresh | ✅ | AES-GCM at rest; naive-UTC expiry for google-auth |
+| **5.1** tests (crypto, gating, mocked upload + quota) | ✅ | 31 passed, 1 skipped |
+| **5.2** real `InstagramPublisher` (2-step Reels; needs App Review) | ⬜ | Meta Graph API; cloudflared dev fetch |
+| **5.3** HITL review gate before real publish + cadence/safety caps | ⬜ | — |
 
 ## Phase 6 — Retention feedback loop + channel learning ⬜
 YouTube Analytics retention ingest · alignment · channel_profile learning.
@@ -85,9 +92,9 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 3.2 complete — LLM virality enrichment (one batched judgment call/job;
-blends score + adds reason/risk; falls back to pure heuristic). 28 tests green, 1 skipped.
-Full local pipeline = real ASR + vision + active-speaker + render + LLM copywriting + LLM
-virality scoring + dry-run publish.
-Next: Phase 1.2 diarization (torch), Phase 5 real publishing (needs OAuth), Phase 2.3 safe-zone validator.
-To use a real LLM: `ollama pull qwen2.5:7b` then run, or set Groq env vars (see .env.example).
+**Last updated:** Phase 5.1 complete — real YouTube publishing (resumable upload + thumbnails
++ quota) with OAuth consent flow + encrypted token store + auto-refresh. Credential-gated:
+stays DryRun until `reelforge auth youtube --client-secrets <client_secret.json>`. 31 tests
+green, 1 skipped. To publish for real: bootstrap → `reelforge auth youtube` → run with
+`REELFORGE_PROFILE=local` and `safety.dry_run=false`.
+Next: Phase 5.2 Instagram (needs App Review), Phase 1.2 diarization (torch), Phase 2.3 safe-zone validator.

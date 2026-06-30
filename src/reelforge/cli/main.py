@@ -129,6 +129,62 @@ def config_show() -> None:
     console.print_json(s.model_dump_json())
 
 
+@app.command("auth")
+def auth(
+    platform: str = typer.Argument(..., help="youtube (instagram = Phase 5.2)"),
+    client_secrets: Path = typer.Option(None, "--client-secrets", "-c",
+                                        help="Path to Google client_secret.json"),
+    port: int = typer.Option(8080, "--port"),
+) -> None:
+    """Run the OAuth consent flow and store an encrypted token (activates the connection)."""
+    from datetime import datetime, timezone
+
+    from reelforge.tenant.crypto import encrypt
+    from reelforge.tenant.models import ConnStatus
+    from reelforge.tenant.store import get_tenant_store
+
+    if platform != "youtube":
+        console.print("[yellow]Instagram auth is Phase 5.2 (needs Meta App Review).[/yellow]")
+        raise typer.Exit(0)
+    if not client_secrets or not client_secrets.exists():
+        console.print("[red]Provide --client-secrets <client_secret.json>[/red] "
+                      "(Google Cloud Console > OAuth client).")
+        raise typer.Exit(1)
+
+    settings = load_config()
+    store = get_tenant_store(settings)
+    from reelforge.publish.oauth import _YT_SCOPES, run_youtube_consent
+
+    console.print("[bold]Starting YouTube OAuth…[/bold] (a browser will open)")
+    creds = run_youtube_consent(str(client_secrets), port=port)
+
+    conns = [c for c in store.list_connections("self") if c.platform == "youtube"]
+    if not conns:
+        console.print("[red]No YouTube channel. Run `reelforge bootstrap --self` first.[/red]")
+        raise typer.Exit(1)
+    conn = conns[0]
+    token = store.get_token(conn.oauth_token_id)
+    if token is None:
+        from reelforge.core.ids import token_id
+        from reelforge.tenant.models import OAuthToken
+
+        token = OAuthToken(token_id=token_id(), tenant_id="self",
+                           channel_id=conn.channel_id, provider="youtube")
+    token.access_token_enc = encrypt(creds.token or "", master_key=settings.tenant.master_key, tenant_id="self")
+    if creds.refresh_token:
+        token.refresh_token_enc = encrypt(creds.refresh_token, master_key=settings.tenant.master_key, tenant_id="self")
+    token.expires_at = creds.expiry
+    token.scopes = list(creds.scopes or _YT_SCOPES)
+    token.refreshed_at = datetime.now(timezone.utc)
+    token.provider = "youtube"
+    store.upsert_token(token)
+
+    conn.oauth_token_id = token.token_id
+    conn.status = ConnStatus.ACTIVE
+    store.upsert_connection(conn)
+    console.print(f"[green]✓[/green] YouTube connected. Connection is now ACTIVE (tenant=self).")
+
+
 @app.command("resume")
 def resume() -> None:
     """Show build status and the next component to work on (see reelforge:resume skill)."""

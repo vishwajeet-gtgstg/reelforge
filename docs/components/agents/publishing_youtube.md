@@ -15,14 +15,16 @@ acceptance_tests: [tests/unit/test_publish.py, tests/integration/test_pipeline.p
 Upload to YouTube (Shorts are auto-detected at 9:16 + ≤180s), schedule, set chapters.
 `validate()` enforces the REAL rules now; `publish()` is Phase 5 (resumable `videos.insert`).
 
-## Phase 5 work
-- Resumable `videos.insert` (snippet+status); `privacyStatus`/`publishAt` (UTC).
-- Chapters = ≥3 timestamps in description, **first at 00:00** → `templating.build_description`.
-- **thumbnails.set bug:** returns 200 but doesn't update Shorts thumbnails → set the
-  chosen thumbnail as the video cover frame + upload a JPG fallback.
-- Quota tracking: `videos.insert` ≈1600 units + a hidden uploads/day cap →
-  `PlatformConnection.quota_used_today`; abort + "request extension" runbook on exhaustion.
-- **End screens/cards: NOT in the API** → manual post-publish checklist; never block.
+## Status: ✅ implemented (Phase 5.1)
+`reelforge publish/youtube.py` does a real resumable `videos.insert` (snippet+status;
+chapters in description via `build_description`; `publishAt` for scheduling),
+`thumbnails.set` (with the Shorts-bug workaround noted), and quota tracking. Credential-gated:
+raises a clear `NonRetriableError` until `reelforge auth youtube --client-secrets ...`
+activates the connection. Live API path is canonical but **unverified against the live API**
+(no creds in CI) — the mocked test proves the request shape + quota; verify end-to-end once
+you add your OAuth client.
+
+## Edge cases
 
 ## Edge Cases
 1. 1:1 also counts as Short → enforce strict 9:16 in `validate()` for determinism.
