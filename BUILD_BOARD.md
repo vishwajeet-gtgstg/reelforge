@@ -39,8 +39,15 @@ v1.0 agent card; `uv run pytest` = 19 passed.
 | **1.3** `AudioEventsProvider` `opensmile` | ⬜ | energy/laughs/emphasis |
 | flip `config/local.toml`: diarization/audio_events | ⬜ | impls |
 
-## Phase 2 — Vision + segmentation + active-speaker ⬜
-opencv+MediaPipe+InsightFace vision provider · TalkNet-ASD active-speaker · reframe safe-zone validator.
+## Phase 2 — Vision + segmentation + active-speaker 🚧
+
+| Component | Status | Notes |
+|---|---|---|
+| **2.1** real `VisionProvider` `opencv` (shot detection) | ✅ | histogram-diff cuts -> scenes |
+| **2.1** real `ActiveSpeakerProvider` `opencv` (face tracking) | ✅ | Haar face track -> reframe hint (no torch); graceful center default if no face |
+| **2.1** tests (vision segments + active-speaker reframe in [0,1]) | ✅ | 24 tests green |
+| **2.2** TalkNet-ASD true face↔voice sync (needs torch) | ⬜ | GPU box; opencv path is the laptop fallback |
+| **2.3** reframe safe-zone validator (reject reels w/ face outside 9:16 center) | ⬜ | — |
 
 ## Phase 3 — Clip discovery + virality scoring (local LLM) ⬜
 Ollama + Qwen3/DeepSeek via LiteLLM Router · bge-small embeddings · wire LLM into clip_discovery/virality_scorer.
@@ -70,7 +77,7 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 4.1 complete — real ffmpeg reel rendering (crop 9:16 + burned
-captions/hook/CTA + -14 LUFS + thumbnail). 22 tests green. A real watchable reel drops out:
-`REELFORGE_PROFILE=local uv run reelforge job create --source tests/golden/sample_speech.mp4 --dry-run`.
-Next: Phase 1.2 diarization, Phase 2 vision/active-speaker, Phase 3 local LLM, or Phase 5 real publishing.
+**Last updated:** Phase 2.1 complete — real vision (opencv shot detection) + active-speaker
+(opencv face tracking -> reframe hint). 24 tests green. Full local pipeline now does real
+ASR + real vision + real active-speaker + real render + dry-run publish.
+Next: Phase 1.2 diarization (torch), Phase 3 local LLM (Ollama), Phase 5 real publishing, or Phase 2.3 safe-zone validator.

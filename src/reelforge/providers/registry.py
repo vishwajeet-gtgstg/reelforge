@@ -63,7 +63,7 @@ def _register_dryrun() -> None:
 # cheap (heavy deps load lazily on first use); guarded so a missing optional dep can't
 # crash the registry (that capability just falls back to DryRun).
 def _register_real() -> None:
-    for mod in ("reelforge.providers.asr_faster_whisper",):
+    for mod in ("reelforge.providers.asr_faster_whisper", "reelforge.providers.vision_opencv"):
         try:
             __import__(mod)
         except Exception as e:  # noqa: BLE001

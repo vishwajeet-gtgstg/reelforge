@@ -25,6 +25,7 @@ dependencies = [
     "structlog>=24.1",
     "faster-whisper>=1.2.1",
     "pillow>=12.2.0",
+    "opencv-python>=4.13.0.92",
 ]
 
 [project.optional-dependencies]
