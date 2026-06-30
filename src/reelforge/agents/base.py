@@ -32,6 +32,7 @@ class StepContext:
     tenant_id: str = "self"
     channel_id: str = ""
     job_id: str = ""
+    tenant_store: object | None = None  # for profile load/persist (retention loop)
 
 
 class Agent:

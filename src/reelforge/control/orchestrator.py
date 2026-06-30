@@ -33,7 +33,7 @@ from reelforge.agents import (
 )
 from reelforge.agents.base import StepContext
 from reelforge.core.config import Settings, load_config
-from reelforge.core.errors import PolicyError
+from reelforge.core.errors import NonRetriableError, PolicyError
 from reelforge.core.ids import new_id
 from reelforge.core.logging import bind_job, get_logger
 from reelforge.core.types import (
@@ -104,6 +104,7 @@ class Orchestrator:
             tenant_id=job.tenant_id,
             channel_id=job.channel_id,
             job_id=job.job_id,
+            tenant_store=self.tenant_store,
         )
 
     # ------------------------------------------------------------------ #
@@ -310,6 +311,26 @@ class Orchestrator:
             if ch.platform == "instagram":
                 return ch.bio_link
         return ""
+
+    # ------------------------------------------------------------------ #
+    def run_retention_learning(self, job_id: str):
+        """Feedback loop: fetch retention (synthetic w/o OAuth) -> update + persist the
+        channel profile so the next clip-discovery job is biased by what held viewers."""
+        job = self.job_store.get(job_id)
+        if not job:
+            raise NonRetriableError(f"No such job: {job_id}")
+        ctx = self._ctx(job)
+        transcript = Transcript.model_validate(job.transcript) if job.transcript else Transcript(asset_id="")
+        video_id = next((p.external_id for p in job.publish_state if p.external_id), job_id)
+        snapshot = self.retention.run(
+            ctx, video_id=video_id, channel_id=job.channel_id, transcript=transcript
+        )
+        profile = self.profile_agent.read(ctx, job.channel_id)
+        profile = self.profile_agent.update(ctx, profile, snapshot)
+        self.tenant_store.upsert_profile(profile)
+        log.info("retention.learned", channel_id=job.channel_id, version=profile.version,
+                 target_durations=profile.target_durations_ms, spikes=len(snapshot.spikes))
+        return profile
 
 
 def _build_prefs(req: "CreateJobRequest", dry: bool, settings: Settings):  # noqa: N807

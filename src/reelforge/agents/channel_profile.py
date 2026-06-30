@@ -1,9 +1,10 @@
 """Channel profile agent: learn a per-channel style profile from retention + feedback,
 and expose it so clip discovery can bias toward what holds THIS channel's audience.
 
-Phase 0: derive a simple profile from a retention snapshot (e.g., shorten the hook
-if the curve shows a steep early drop; keep the CTA length if the tail holds).
-Phase 6: weight many snapshots + like/dislike feedback + top hooks via the LLM.
+Phase 6: profiles are PERSISTED (tenant store). read() loads the learned profile (or a
+sensible default on cold start); update() is data-driven from the retention curve
+(steep early drop -> shorter clips; strong tail hold -> allow longer) and the orchestrator
+persists the result so the next job's clip discovery is biased by it.
 """
 
 from __future__ import annotations
@@ -24,20 +25,27 @@ class ChannelProfileAgent(Agent):
     ]
 
     def read(self, ctx: StepContext, channel_id: str) -> ChannelProfile:
-        # Phase 6 loads a persisted profile; Phase 0 returns the default.
+        store = getattr(ctx, "tenant_store", None)
+        if store is not None:
+            persisted = store.get_profile(channel_id)
+            if persisted:
+                return persisted
         return ChannelProfile(channel_id=channel_id)
 
     def update(self, ctx: StepContext, profile: ChannelProfile, snapshot, feedback=None) -> ChannelProfile:
         curve = snapshot.curve if snapshot else []
         if curve:
             early = curve[1].watch_ratio if len(curve) > 1 else 1.0
-            # Steep early drop -> push for a shorter, punchier hook.
-            if early < 0.85:
+            tail = curve[-1].watch_ratio if curve else 1.0
+            # Steep early drop -> viewers bounce on long intros: prefer shorter, punchier clips.
+            if early < 0.7:
+                profile.target_durations_ms = [15000, 25000, 35000]
                 profile.avg_hook_len_ms = min(profile.avg_hook_len_ms, 2000)
-            tail = curve[-1].watch_ratio
-            # Strong tail hold -> the CTA lands; keep current durations.
-            if tail > 0.5:
-                profile.target_durations_ms = profile.target_durations_ms or [30000, 45000]
-        profile.version += 1
+            # Strong tail hold -> the body/CTA lands: allow longer clips.
+            elif tail > 0.5:
+                profile.target_durations_ms = [30000, 45000, 60000]
+            else:
+                profile.target_durations_ms = [20000, 35000, 45000]
+        profile.version = int(profile.version or 1) + 1
         profile.updated_at = datetime.now(timezone.utc)
         return profile

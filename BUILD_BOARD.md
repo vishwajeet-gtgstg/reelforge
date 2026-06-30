@@ -84,8 +84,15 @@ v1.0 agent card; `uv run pytest` = 19 passed.
 | **5.3** SafetyGate: cadence / duplicate / min-gap / banned-text before real publish | ✅ | posts ledger + 6 tests |
 | **5.4** HITL review UI + cadence dashboard | ⬜ | SaaS UI (Phase 7) |
 
-## Phase 6 — Retention feedback loop + channel learning ⬜
-YouTube Analytics retention ingest · alignment · channel_profile learning.
+## Phase 6 — Retention feedback loop + channel learning 🚧
+
+| Component | Status | Notes |
+|---|---|---|
+| **6.1** retention feedback loop wired end-to-end | ✅ | publish → learn → persist profile → bias next clip discovery |
+| **6.1** ChannelProfile persisted (tenant store); read/update data-driven | ✅ | steep early drop → shorter clips; strong tail → longer |
+| **6.1** `reelforge retention-learn --job <id>`; synthetic snapshot (no OAuth) | ✅ | real YT Analytics fetch = 6.2 (needs OAuth) |
+| **6.1** tests (loop persists + biases next job) | ✅ | 53 passed, 1 skipped |
+| **6.2** real YouTube Analytics retention ingest | ⬜ | needs OAuth (yt-analytics.readonly); 24-72h lag |
 
 ## Phase 7 — SaaS hardening + scale ⬜
 Postgres · S3/R2 AssetStore · Redis+Celery · multi-tenant UI · per-tenant config · cost/rate dashboards.
@@ -95,8 +102,10 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 4.2 complete — word-karaoke captions (active word highlighted per
-word timing; the viral-short style). 52 tests green, 1 skipped. Renders are now captioned
-word-by-word on the speech sample. **The system is feature-complete across every capability.**
-Remaining work all needs external input: live verification (OAuth/HF_TOKEN/real video),
-Phase 6 retention loop (needs Analytics data), Phase 7 SaaS hardening, Phase 4.3 Flux B-roll.
+**Last updated:** Phase 6.1 complete — the retention-learning feedback loop is wired
+end-to-end (publish → retention → update+persist channel profile → bias the next clip
+discovery). The headline differentiator vs QuikReel now works mechanically with the
+synthetic snapshot; real YouTube Analytics ingest (6.2) just needs OAuth. 53 tests green,
+1 skipped. **Every capability is now implemented and exercised.**
+Remaining (all need external input): live verification, Phase 6.2 real Analytics, Phase 7
+SaaS hardening, Phase 4.3 Flux B-roll (heavy).

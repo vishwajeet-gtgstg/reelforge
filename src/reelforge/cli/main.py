@@ -239,6 +239,19 @@ def _auth_instagram(token: str | None, ig_user_id: str | None, approved: bool,
                       "the selector keeps IG on DryRun until Meta App Review is complete.")
 
 
+@app.command("retention-learn")
+def retention_learn(
+    job_id: str = typer.Option(..., "--job", help="A completed job id to learn retention from."),
+) -> None:
+    """Run the retention feedback loop: fetch retention -> update + persist the channel profile."""
+    from reelforge.control.orchestrator import Orchestrator
+
+    profile = Orchestrator().run_retention_learning(job_id)
+    console.print(f"[green]✓[/green] Learned profile v{profile.version} for channel "
+                  f"{profile.channel_id}: target_durations={profile.target_durations_ms}, "
+                  f"hook={profile.avg_hook_len_ms}ms")
+
+
 @app.command("resume")
 def resume() -> None:
     """Show build status and the next component to work on (see reelforge:resume skill)."""

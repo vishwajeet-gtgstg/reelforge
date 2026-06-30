@@ -24,6 +24,7 @@ from reelforge.tenant.models import (
     Tenant,
     User,
 )
+from reelforge.core.types import ChannelProfile
 
 _LOCK = threading.Lock()
 
@@ -71,6 +72,10 @@ class TenantStore:
                     platform TEXT, reel_sha256 TEXT, external_id TEXT, posted_at TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_posts_tenant_platform ON posts(tenant_id, platform);
+                CREATE TABLE IF NOT EXISTS channel_profiles (
+                    channel_id TEXT PRIMARY KEY, tenant_id TEXT, version INTEGER,
+                    profile TEXT, trained_at TEXT
+                );
                 """
             )
 
@@ -221,6 +226,27 @@ class TenantStore:
             (tenant_id, platform, reel_sha256, since_iso),
         ).fetchone()
         return row is not None
+
+    # --- channel profiles (retention learning) ---------------------------- #
+    def get_profile(self, channel_id: str) -> ChannelProfile | None:
+        row = self._conn.execute(
+            "SELECT * FROM channel_profiles WHERE channel_id=?", (channel_id,)
+        ).fetchone()
+        if not row:
+            return None
+        p = ChannelProfile.model_validate_json(row["profile"])
+        p.channel_id = channel_id
+        p.version = int(row["version"])
+        return p
+
+    def upsert_profile(self, profile: ChannelProfile) -> None:
+        with _LOCK, self._conn:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO channel_profiles VALUES (?,?,?,?,?)",
+                (profile.channel_id, profile.tenant_id if hasattr(profile, "tenant_id") else "self",
+                 profile.version, profile.model_dump_json(),
+                 (profile.updated_at.isoformat() if profile.updated_at else datetime.now(timezone.utc).isoformat())),
+            )
 
 
 _DEFAULT: TenantStore | None = None
