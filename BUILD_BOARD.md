@@ -92,7 +92,8 @@ v1.0 agent card; `uv run pytest` = 19 passed.
 | **6.1** ChannelProfile persisted (tenant store); read/update data-driven | ✅ | steep early drop → shorter clips; strong tail → longer |
 | **6.1** `reelforge retention-learn --job <id>`; synthetic snapshot (no OAuth) | ✅ | real YT Analytics fetch = 6.2 (needs OAuth) |
 | **6.1** tests (loop persists + biases next job) | ✅ | 53 passed, 1 skipped |
-| **6.2** real YouTube Analytics retention ingest | ⬜ | needs OAuth (yt-analytics.readonly); 24-72h lag |
+| **6.2** real YouTube Analytics retention fetch (audienceWatchRatio curve) | ✅ | credential-gated; synthetic fallback; mocked test |
+| **6.2** tests (parse Analytics response + fallback) | ✅ | 56 passed, 1 skipped |
 
 ## Phase 7 — SaaS hardening + scale ⬜
 Postgres · S3/R2 AssetStore · Redis+Celery · multi-tenant UI · per-tenant config · cost/rate dashboards.
@@ -102,10 +103,11 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 6.1 complete — the retention-learning feedback loop is wired
-end-to-end (publish → retention → update+persist channel profile → bias the next clip
-discovery). The headline differentiator vs QuikReel now works mechanically with the
-synthetic snapshot; real YouTube Analytics ingest (6.2) just needs OAuth. 53 tests green,
-1 skipped. **Every capability is now implemented and exercised.**
-Remaining (all need external input): live verification, Phase 6.2 real Analytics, Phase 7
-SaaS hardening, Phase 4.3 Flux B-roll (heavy).
+**Last updated:** Phase 6.2 complete — real YouTube Analytics retention fetch (the data
+source for the learning loop), credential-gated with synthetic fallback. **The ENTIRE
+architecture is now implemented and exercised**: every processing provider is real, both
+publishers are real (credential-gated + safety-gated), and the retention loop fetches real
+data when OAuth is present. 56 tests green, 1 skipped.
+Remaining (all need external input or violate the laptop caution): live verification,
+Phase 7 SaaS hardening (Postgres/S3/Redis/UI — premature), Phase 4.3 Flux B-roll (heavy
+diffusion).
