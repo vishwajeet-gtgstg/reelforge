@@ -14,3 +14,13 @@ restricted-licensed output. Enforced via config + the `review_gateway`.
 - **Generated-content disclosure:** auto-set platform labels (YT "altered content"). (Phase 5)
 - **HITL:** `review_gateway` parks the Job in `INPUT_REQUIRED` before any real publish.
 - **Partial failure:** resume from `step_cursor`; never re-publish completed reels.
+
+## Phase 5.3: SafetyGate (implemented)
+`publish/safety.py` runs before every REAL publish (dry-run bypasses). Backed by a `posts`
+ledger (`tenant/store.py`). Blocks (status="skipped", batch continues) on:
+  - duplicate reel (same sha256 to same platform within `duplicate_window_hours`)
+  - cadence cap (`cadence_max_per_day` per channel+platform per UTC day)
+  - min-gap (`cadence_min_gap_minutes` since last post)
+  - banned text (`banned_patterns` substring match in caption/hook/CTA)
+Successful real posts are recorded (`record_post`) to drive future checks. Config under
+`[safety]` in TOML. Tests: `tests/unit/test_safety.py` (6).

@@ -269,7 +269,26 @@ class Orchestrator:
                 )
                 agent = self.pub_yt if platform == "youtube" else self.pub_ig
                 review_state = conn.app_review_state if conn else "not_required"
+
+                # Safety gate (real posts only): cadence / duplicate / min-gap / banned-text.
+                real = not ctx.settings.safety.dry_run
+                if real:
+                    from reelforge.publish.safety import SafetyGate
+
+                    ok, reason = SafetyGate(ctx.settings).check(post, self.tenant_store, job.tenant_id)
+                    if not ok:
+                        log.warning("publish.safety_skip", platform=platform, reason=reason)
+                        states.append(PublishState(reel_id=reel.reel_id, platform=platform,
+                                                   status="skipped", detail=f"safety: {reason}"))
+                        continue
+
                 result = agent.run(ctx, post, app_review_state=review_state)
+                # Record successful real posts in the ledger (drives future cadence/dup checks).
+                if real and result.status in ("published", "scheduled"):
+                    self.tenant_store.record_post(
+                        tenant_id=job.tenant_id, channel_id=job.channel_id, platform=platform,
+                        reel_sha256=reel.asset_id, external_id=result.external_id,
+                    )
                 states.append(PublishState(
                     reel_id=reel.reel_id, platform=platform, status=result.status,
                     external_id=result.external_id, posted_at=result.posted_at.isoformat() if result.posted_at else None,

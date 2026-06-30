@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +66,11 @@ class TenantStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_channels_tenant ON channels(tenant_id);
                 CREATE INDEX IF NOT EXISTS idx_conns_tenant ON platform_connections(tenant_id);
+                CREATE TABLE IF NOT EXISTS posts (
+                    post_id TEXT PRIMARY KEY, tenant_id TEXT, channel_id TEXT,
+                    platform TEXT, reel_sha256 TEXT, external_id TEXT, posted_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_posts_tenant_platform ON posts(tenant_id, platform);
                 """
             )
 
@@ -176,6 +182,45 @@ class TenantStore:
 
     def close(self) -> None:
         self._conn.close()
+
+    # --- publish ledger (cadence / duplicate safety) ---------------------- #
+    def record_post(self, *, tenant_id: str, channel_id: str, platform: str,
+                    reel_sha256: str, external_id: str | None = None) -> str:
+        from reelforge.core.ids import new_id
+
+        pid = new_id("post")
+        with _LOCK, self._conn:
+            self._conn.execute(
+                "INSERT INTO posts VALUES (?,?,?,?,?,?,?)",
+                (pid, tenant_id, channel_id, platform, reel_sha256, external_id,
+                 datetime.now(timezone.utc).isoformat()),
+            )
+        return pid
+
+    def count_posts_today(self, tenant_id: str, platform: str) -> int:
+        start = datetime.now(timezone.utc).replace(
+            hour=0, minute=0, second=0, microsecond=0).isoformat()
+        row = self._conn.execute(
+            "SELECT COUNT(*) c FROM posts WHERE tenant_id=? AND platform=? AND posted_at>=?",
+            (tenant_id, platform, start),
+        ).fetchone()
+        return int(row["c"] if row else 0)
+
+    def last_post_at(self, tenant_id: str, platform: str) -> str | None:
+        row = self._conn.execute(
+            "SELECT posted_at FROM posts WHERE tenant_id=? AND platform=? "
+            "ORDER BY posted_at DESC LIMIT 1",
+            (tenant_id, platform),
+        ).fetchone()
+        return row["posted_at"] if row else None
+
+    def has_duplicate(self, tenant_id: str, platform: str, reel_sha256: str, since_iso: str) -> bool:
+        row = self._conn.execute(
+            "SELECT 1 FROM posts WHERE tenant_id=? AND platform=? AND reel_sha256=? "
+            "AND posted_at>=? LIMIT 1",
+            (tenant_id, platform, reel_sha256, since_iso),
+        ).fetchone()
+        return row is not None
 
 
 _DEFAULT: TenantStore | None = None

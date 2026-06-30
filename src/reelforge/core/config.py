@@ -26,6 +26,11 @@ class SafetySettings(BaseModel):
     # per-Job auto_publish flag AND a green safety gate (see control/fsm.py).
     dry_run: bool = True
     auto_publish: bool = False
+    # Phase 5.3 safety gate (applies to REAL publish only):
+    cadence_max_per_day: int = 4        # per channel+platform; avoids behavior flags
+    cadence_min_gap_minutes: int = 15   # min spacing between posts
+    duplicate_window_hours: int = 24    # never repost the same reel within this window
+    banned_patterns: list[str] = Field(default_factory=list)  # substrings blocked in caption/hook/CTA
 
 
 class PathsSettings(BaseModel):
