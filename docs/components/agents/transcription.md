@@ -23,4 +23,6 @@ ASR + speaker diarization → word-level `Transcript` (per-word start/end/text/s
 5. Non-commercial pyannote-3.1 → registry-blocked; use community-1 (CC-BY-4.0).
 
 ## Build / Acceptance
-Phase 1 wires faster-whisper + pyannote-community-1 + openSMILE. DryRun covers Phase 0.
+Phase 1.1 wired faster-whisper (ASR); Phase 1.2 wired pyannote community-1 (diarization,
+HF-gated, graceful single-speaker fallback). Speaker turns map onto transcript segments by
+midpoint overlap (`transcription._assign_speakers`). openSMILE audio-events = Phase 1.3.

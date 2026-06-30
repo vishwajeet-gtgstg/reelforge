@@ -62,6 +62,9 @@ class TranscriptSegment(BaseModel):
 
 class Diarization(BaseModel):
     speakers: list[str] = Field(default_factory=list)
+    # Speaker turns: (start_ms, end_ms, speaker_label). Real diarization fills this;
+    # the transcription agent assigns speakers to transcript segments by time overlap.
+    turns: list[tuple[int, int, str]] = Field(default_factory=list)
 
 
 class Transcript(BaseModel):

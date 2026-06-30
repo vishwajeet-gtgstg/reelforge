@@ -35,9 +35,10 @@ v1.0 agent card; `uv run pytest` = 19 passed.
 | **1.1** ingestion extracts REAL audio (ffmpeg 16k mono) | ✅ | feeds ASR/audio_events; falls back to placeholder if no ffmpeg |
 | **1.1** decouple `providers.dryrun_all` from `safety.dry_run` | ✅ | real providers can run with dry-run publish |
 | **1.1** speech sample + tests (unit + integration) | ✅ | 21 tests green |
-| **1.2** `DiarizationProvider` `pyannote-community-1` (needs torch + HF_TOKEN) | ⬜ | heavier install; deferred to protect 16GB laptop |
-| **1.3** `AudioEventsProvider` `opensmile` | ⬜ | energy/laughs/emphasis |
-| flip `config/local.toml`: diarization/audio_events | ⬜ | impls |
+| **1.2** `DiarizationProvider` `pyannote` (community-1, CC-BY-4.0) | ✅ | torch+pyannote; HF-gated; graceful single-speaker fallback |
+| **1.2** speaker turns → transcript segments (midpoint overlap) | ✅ | multi-speaker podcasts labelled correctly |
+| **1.2** tests (fallback + speaker assignment) | ✅ | 48 passed, 1 skipped |
+| **1.3** `AudioEventsProvider` `opensmile` | ⬜ | energy/laughs/emphasis (low priority) |
 
 ## Phase 2 — Vision + segmentation + active-speaker 🚧
 
@@ -94,8 +95,11 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 2.3 complete — safe-zone geometry clamps the 9:16 crop so the whole
-face bbox stays in frame (large/edge faces no longer get cut off). 45 tests green, 1 skipped.
-The processing + publishing chain is complete, safe, and torch-free.
-Next (each needs external input): Phase 1.2 diarization (torch), Phase 6 retention loop
-(needs OAuth→Analytics), or **verify on a real video / live YouTube post**.
+**Last updated:** Phase 1.2 complete — real speaker diarization (pyannote community-1,
+torch). Brings in torch as a dependency; HF-gated (HF_TOKEN) with graceful single-speaker
+fallback. Multi-speaker podcasts now get correct speaker labels via turn→segment mapping.
+48 tests green, 1 skipped. **All core capabilities are now real**: ASR, diarization, vision,
+active-speaker, LLM copy + virality, render, YouTube + Instagram publish (safety-gated).
+To activate diarization: set `HF_TOKEN` (accept terms at huggingface.co/pyannote/
+speaker-diarization-community-1). Live-publish paths remain unverified vs real APIs.
+Next: Phase 1.3 audio-events, Phase 6 retention loop (needs OAuth), or **real verification**.

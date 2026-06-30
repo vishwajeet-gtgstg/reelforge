@@ -17,7 +17,7 @@ disk_watermark_gb = 20
 [providers]
 dryrun_all = false    # use the per-capability settings below
 asr = "faster-whisper"   # Phase 1.1 — real ASR (faster-whisper, CPU int8, no torch)
-diarization = "dryrun"   # -> "pyannote-community-1" (Phase 1.2, needs torch + HF_TOKEN)
+diarization = "pyannote"   # Phase 1.2 — real speaker diarization (pyannote community-1; needs HF_TOKEN)
 active_speaker = "opencv"  # Phase 2.1 — real face tracking -> reframe hint (no torch)
 vision = "opencv"       # Phase 2.1 — real shot detection (opencv)
 audio_events = "dryrun" # -> "opensmile" (Phase 1.3)
