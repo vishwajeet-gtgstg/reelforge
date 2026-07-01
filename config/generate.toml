@@ -20,6 +20,16 @@ heygen_token_env = "HEYGEN_API_KEY"
 poll_interval_s = 5.0
 webhook_base_url = ""            # G5; empty => G1 blocking poll
 
+# Trend research sources (G4). GDELT is free+keyless (always on). Reddit/YouTube are gated
+# on the creds below (set in env); each is tried independently and skipped if unconfigured.
+#   REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET  (+ optional REDDIT_USER_AGENT)
+#   YOUTUBE_API_KEY  (a simple Data API key, separate from OAuth)
+[generate.trend]
+gdelt_enabled = true
+reddit_enabled = true
+youtube_enabled = true
+cache_minutes = 30
+
 # Per-model configs (price + endpoint + input map). Providers read generate.models[<name>].
 [generate.models.fal_omnihuman]
 provider = "fal"

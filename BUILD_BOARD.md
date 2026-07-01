@@ -113,14 +113,14 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 | **G1** voiceover audio muxed into the reel (loudnorm) | ✅ | real voiced captioned reel, $0 cost |
 | **G2** real AVATAR (fal OmniHuman, ≤30s chunking) + channel face + consent gate | ⬜ | external_requests resume |
 | **G3** real VIDEO_GEN B-roll + full generation_composition | ⬜ | avatar+broll+music, -14 LUFS |
-| **G4** trend research (Reddit/YouTube/GDELT/pytrends) | ⬜ | curated audio (Meta/TikTok audio has no API) |
+| **G4** real trend research (GDELT free/no-key + Reddit/YouTube gated) | ✅ | agents/trend/; aggregation + curated fallback; audio curated (no API) |
 | **G5** webhook resumption + cost dashboard | ⬜ | fal ED25519 verify; PENDING_EXTERNAL |
 | **G6** curated audio + royalty-free music | ⬜ | |
 
-**Last updated:** G1 complete — real voiceover. macOS `say` TTS (free, local, no key) gives
-a real VOICED reel at $0; ElevenLabs (paid, Hindi, gated behind allow_paid) wired for
-quality. Voiceover audio is muxed into the reel + loudnormed. `reelforge generate run
---niche X` on the local profile now produces a real voiced, captioned 9:16 reel. 61 tests
-green, 1 skipped.
-Next: G2 (real talking-head avatar via fal OmniHuman + channel face + consent gate) — needs
-a FAL key; or G3 (B-roll video-gen); or G4 (live trend research).
+**Last updated:** G4 complete — real trend research. GDELT (free, no key) is the primary
+real source; Reddit (PRAW) + YouTube (mostPopular) are gated on creds; each tried
+independently with curated fallback so the script step always runs. 64 tests green, 1
+skipped. (GDELT parses correctly — verified by mock + one live 200 — but this sandbox's
+network to GDELT is flaky, so live runs here often use the curated fallback; works on a
+normally-connected machine.)
+Next: G2 (real avatar, FAL key) or G3 (B-roll video-gen, key) — both need an API key.

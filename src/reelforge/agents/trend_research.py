@@ -1,9 +1,10 @@
-"""Trend research agent: discover what's trending for a niche (topics/formats/hooks/audio).
+"""Trend research agent: aggregate real trend sources for a niche.
 
-G0 returns a curated/canned TrendReport so the generate pipeline runs end-to-end. Real
-free sources (Reddit PRAW, YouTube mostPopular, GDELT, pytrends) land in G4. Audio is
-NEVER runtime-scraped — Meta/IG trending audio has no API and TikTok is academic-only, so
-``suggested_audio_names`` is curated.
+G4: GDELT (free, no key) is the primary real source — always called. Reddit (PRAW) and
+YouTube (mostPopular) are gated (creds); each is tried independently and skipped on failure.
+Audio is curated (Meta/IG trending audio has no API; TikTok is academic-only -> never
+runtime-scraped). If every real source comes back empty (offline), falls back to curated
+hooks so the pipeline still produces a script.
 """
 
 from __future__ import annotations
@@ -13,23 +14,30 @@ from datetime import datetime, timezone
 from reelforge.agents.base import Agent, StepContext
 from reelforge.core.types import TrendReport, TrendSignal
 
-# Curated per-niche fallback (G0). G4 replaces with live sources.
+# Curated per-niche fallback (formats + audio; hooks used only if no real signals).
 _CURATED = {
     "finance": (
         ["The 1 money rule the rich use that schools don't teach",
-         "Why this index fund quietly beats 90% of advisors",
-         "I tracked every rupee for 30 days — the result shocked me"],
-        ["split-screen stat reveal", "fast-cut money tips", "POV: first paycheck"],
-        ["lofi chill", "motivational beat", "trending synth"],
+         "Why this index fund quietly beats 90% of advisors"],
+        ["split-screen stat reveal", "fast-cut money tips"],
+        ["lofi chill", "motivational beat"],
     ),
 }
 _DEFAULT = (
-    ["This one habit changed how I work forever",
-     "Nobody talks about this — but it's why creators blow up",
-     "I tried the viral method for a week, here's the truth"],
-    ["talking-head + b-roll cuts", "text-on-screen hook", "before/after reveal"],
-    ["lofi chill", "upbeat pop", "cinematic ambient"],
+    ["This one habit changed how I work forever", "Nobody talks about this creator growth secret"],
+    ["talking-head + b-roll cuts", "text-on-screen hook"],
+    ["lofi chill", "upbeat pop"],
 )
+
+
+def _dedup(signals: list[TrendSignal]) -> list[TrendSignal]:
+    seen, out = set(), []
+    for s in signals:
+        key = s.text.lower().strip()[:80]
+        if key and key not in seen:
+            seen.add(key)
+            out.append(s)
+    return out
 
 
 class TrendResearchAgent(Agent):
@@ -37,19 +45,41 @@ class TrendResearchAgent(Agent):
 
     name = "trend_research"
     skills = [{"id": "research-trends", "name": "Research Trends",
-               "description": "Discover trending topics/formats/audio for a niche."}]
+               "description": "Aggregate real trend sources (GDELT/Reddit/YouTube) for a niche."}]
 
     def run(self, ctx: StepContext, niche: str, channel_id: str = "") -> TrendReport:
-        hooks, formats, audio = _CURATED.get(niche.lower(), _DEFAULT)
+        from reelforge.agents.trend import gdelt, reddit, youtube
+        from reelforge.core.logging import get_logger
+
+        log = get_logger("reelforge.agents.trend")
         now = datetime.now(timezone.utc)
-        topics = [TrendSignal(text=h, source="curated", score=round(0.9 - i * 0.1, 2),
-                              fetched_at=now) for i, h in enumerate(hooks)]
+        sources_used: list[str] = []
+        topics: list[TrendSignal] = []
+        # GDELT is free + keyless — always try. Reddit/YouTube are gated (return [] without creds).
+        for name, mod in (("gdelt", gdelt), ("reddit", reddit), ("youtube", youtube)):
+            try:
+                got = mod.fetch(niche, limit=6)
+                if got:
+                    topics.extend(got)
+                    sources_used.append(name)
+            except Exception as e:  # noqa: BLE001  (source down / parse error -> skip)
+                log.debug("trend.source_failed", source=name, error=str(e))
+
+        topics = _dedup(topics)
+        topics.sort(key=lambda t: t.score, reverse=True)
+
+        hooks, formats, audio = _CURATED.get(niche.lower(), _DEFAULT)
+        if topics:
+            rising_hooks = [t.text for t in topics[:3]]
+        else:
+            rising_hooks = hooks  # offline fallback so the script step still runs
+
         report = TrendReport(
-            niche=niche, rising_hooks=hooks, trending_topics=topics,
-            trending_formats=formats, breaking_news=[],
+            niche=niche, rising_hooks=rising_hooks, trending_topics=topics,
+            trending_formats=formats,
+            breaking_news=[t for t in topics if t.source == "gdelt"][:3],
             suggested_audio_names=audio, fetched_at=now,
         )
-        from reelforge.core.logging import get_logger
-        get_logger("reelforge.agents.trend").info(
-            "trend.research_done", niche=niche, hooks=len(hooks), sources="(curated; G4=live)")
+        log.info("trend.research_done", niche=niche, signals=len(topics),
+                 sources=sources_used or ["(curated fallback)"])
         return report
