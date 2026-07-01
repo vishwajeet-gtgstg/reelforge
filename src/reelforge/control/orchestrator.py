@@ -18,18 +18,24 @@ from pydantic import BaseModel
 
 from reelforge.agents import (
     ActiveSpeakerAgent,
+    AvatarAgent,
+    BrollAgent,
     ChannelProfileAgent,
     ClipDiscoveryAgent,
+    GenerationCompositionAgent,
     IngestionAgent,
     PublishingInstagramAgent,
     PublishingYouTubeAgent,
     ReelCompositionAgent,
     RetentionAnalyticsAgent,
     ReviewGatewayAgent,
+    ScriptwriterAgent,
     SegmentationAgent,
     ThumbnailAgent,
     TranscriptionAgent,
+    TrendResearchAgent,
     ViralityScorerAgent,
+    VoiceoverAgent,
 )
 from reelforge.agents.base import StepContext
 from reelforge.core.config import Settings, load_config
@@ -44,10 +50,23 @@ from reelforge.core.types import (
     RetentionSnapshot,
     SceneSegment,
     ScoredClip,
+    Script,
     SpeakerTracks,
     Transcript,
+    TrendReport,
 )
-from reelforge.control.job import STEPS, Job, JobError, JobState, PublishState, ReelRecord
+from reelforge.control.job import (
+    GENERATE_STEPS,
+    STEPS,
+    GeneratePrefs,
+    Job,
+    JobError,
+    JobKind,
+    JobPrefs,
+    JobState,
+    PublishState,
+    ReelRecord,
+)
 from reelforge.control.store import JobStore, get_job_store
 from reelforge.data.store import get_asset_store
 from reelforge.providers.base import Capability
@@ -66,6 +85,22 @@ class CreateJobRequest(BaseModel):
     language: str | None = None
     dry_run: bool | None = None  # overrides Settings.safety.dry_run if set
     auto_publish: bool = False
+    idempotency_key: str = ""
+
+
+class CreateGenerateJobRequest(BaseModel):
+    """Generate a reel from scratch: trend -> script -> voice -> avatar -> reel."""
+
+    niche: str
+    tenant_id: str = "self"
+    channel_id: str = ""
+    language: str = "hi"
+    voice_id: str = ""
+    duration_ms: int = 45_000
+    target_platforms: list[str] | None = None
+    dry_run: bool | None = None
+    auto_publish: bool = False
+    cost_ceiling_usd: float | None = None
     idempotency_key: str = ""
 
 
@@ -94,6 +129,13 @@ class Orchestrator:
         self.pub_ig = PublishingInstagramAgent()
         self.profile_agent = ChannelProfileAgent()
         self.retention = RetentionAnalyticsAgent()
+        # Generation-from-scratch pipeline agents
+        self.trend = TrendResearchAgent()
+        self.scriptwriter = ScriptwriterAgent()
+        self.voiceover = VoiceoverAgent()
+        self.avatar = AvatarAgent()
+        self.broll = BrollAgent()
+        self.gen_compose = GenerationCompositionAgent()
 
     # ------------------------------------------------------------------ #
     def _ctx(self, job: Job) -> StepContext:
@@ -131,8 +173,47 @@ class Orchestrator:
         return job
 
     # ------------------------------------------------------------------ #
+    def create_generate_job(self, req: CreateGenerateJobRequest) -> Job:
+        key = req.idempotency_key or f"{req.tenant_id}:generate:{req.niche}:{req.voice_id}:{req.duration_ms}"
+        existing = self.job_store.find_by_idempotency(req.tenant_id, key)
+        if existing:
+            log.info("job.dedupe", job_id=existing.job_id, idempotency_key=key)
+            return existing
+
+        dry = self.settings.safety.dry_run if req.dry_run is None else req.dry_run
+        ceiling = req.cost_ceiling_usd if req.cost_ceiling_usd is not None \
+            else self.settings.generate.default_cost_ceiling_usd
+        if not dry and not self.settings.safety.auto_publish and req.auto_publish:
+            raise PolicyError("auto_publish requested but safety.auto_publish is false in config.")
+        job = Job(
+            kind=JobKind.GENERATE, tenant_id=req.tenant_id, channel_id=req.channel_id,
+            idempotency_key=key, source_path=f"generate://{req.niche}", source_uri="",
+            prefs=JobPrefs(dry_run=dry, auto_publish=req.auto_publish, privacy="private",
+                           target_platforms=req.target_platforms or ["youtube", "instagram"]),
+            generate_prefs=GeneratePrefs(
+                niche=req.niche, language=req.language, voice_id=req.voice_id,
+                cost_ceiling_usd=ceiling, target_duration_ms=req.duration_ms,
+                target_platforms=req.target_platforms or ["youtube", "instagram"],
+                auto_publish=req.auto_publish,
+            ),
+        )
+        job.state = JobState.VALIDATING
+        job.step_cursor.current_step = GENERATE_STEPS[0]
+        self.job_store.upsert(job)
+        log.info("generate_job.created", job_id=job.job_id, niche=req.niche, dry_run=dry,
+                 ceiling=ceiling)
+        return job
+
+    # ------------------------------------------------------------------ #
     def process(self, job: Job) -> Job:
-        """Run steps from the cursor to completion (or a pause)."""
+        """Run steps from the cursor to completion (or a pause), by job kind."""
+        if job.kind == JobKind.GENERATE:
+            return self._process_generate(job)
+        return self._process_repurpose(job)
+
+    # ------------------------------------------------------------------ #
+    def _process_repurpose(self, job: Job) -> Job:
+        """Repurpose pipeline: long video -> clips -> reels."""
         ctx = self._ctx(job)
         bind_job(tenant_id=job.tenant_id, job_id=job.job_id)
 
@@ -234,6 +315,141 @@ class Orchestrator:
         self.job_store.upsert(job)
         log.info("job.completed", job_id=job.job_id, reels=len(job.reels))
         return job
+
+    # ------------------------------------------------------------------ #
+    def _process_generate(self, job: Job) -> Job:
+        """Generate-from-scratch pipeline: trend -> script -> voice -> avatar -> reel."""
+        ctx = self._ctx(job)
+        bind_job(tenant_id=job.tenant_id, job_id=job.job_id)
+        trend = TrendReport.model_validate(job.trend_signals) if job.trend_signals else None
+        script = Script.model_validate(job.script) if job.script else None
+        voiceover = AssetRef.model_validate(job.voiceover_ref) if job.voiceover_ref else None
+        avatar_ref = AssetRef.model_validate(job.avatar_ref) if job.avatar_ref else None
+        broll_refs = [AssetRef.model_validate(b) for b in job.broll_refs]
+        captions: list = []
+        profile = (ChannelProfile.model_validate(job.channel_profile) if job.channel_profile
+                   else self.profile_agent.read(ctx, job.channel_id))
+
+        cursor = job.step_cursor.current_step
+        remaining = (GENERATE_STEPS[GENERATE_STEPS.index(cursor):]
+                     if cursor in GENERATE_STEPS else GENERATE_STEPS)
+
+        for step in remaining:
+            job.state = JobState(_state_for_generate(step))
+            job.step_cursor.current_step = step
+            self.job_store.upsert(job)
+            log.info("job.step.start", step=step, job_id=job.job_id)
+            try:
+                if step == "trend_research":
+                    trend = self.trend.run(ctx, job.generate_prefs.niche, job.channel_id)
+                    job.trend_signals = trend.model_dump(mode="json")
+                elif step == "script":
+                    script = self.scriptwriter.run(ctx, trend or TrendReport(niche=job.generate_prefs.niche),
+                                                   job.generate_prefs, profile)
+                    script.target_duration_ms = job.generate_prefs.target_duration_ms
+                    job.script = script.model_dump(mode="json")
+                elif step == "voiceover":
+                    voiceover, captions = self.voiceover.run(
+                        ctx, script, voice_ref_uri=job.generate_prefs.voice_id or None)
+                    job.voiceover_ref = voiceover.model_dump(mode="json")
+                    job.voiceover_duration_ms = script.target_duration_ms
+                elif step == "avatar":
+                    face = job.generate_prefs.avatar_face_asset_id or "asset://placeholder-face"
+                    audio_uri = (voiceover.uri if voiceover and voiceover.uri
+                                 else f"asset://{voiceover.asset_id}" if voiceover else "")
+                    avatar_ref = self.avatar.run(ctx, face, audio_uri,
+                                                 duration_s=job.voiceover_duration_ms / 1000)
+                    job.avatar_ref = avatar_ref.model_dump(mode="json")
+                elif step == "broll":
+                    broll_refs = self.broll.run(ctx, script.shot_prompts, script.target_duration_ms)
+                    job.broll_refs = [b.model_dump(mode="json") for b in broll_refs]
+                elif step == "generate_compose":
+                    reel_ref, manifest = self.gen_compose.run(
+                        ctx, avatar_ref, broll_refs, captions, script)
+                    job.reels = [ReelRecord(
+                        reel_id=manifest.reel_id, clip_id="generated", asset_id=reel_ref.asset_id,
+                        video_uri=reel_ref.uri, manifest=manifest.model_dump(mode="json"),
+                        score=0.0, sha256=manifest.sha256)]
+                elif step == "thumbnail":
+                    for reel in job.reels:
+                        rr = AssetRef(asset_id=reel.asset_id, tenant_id=job.tenant_id,
+                                      kind="reel", mime="video/mp4")
+                        thumb = self.thumbnail.run(ctx, rr, None)
+                        reel.thumbnail_asset_id = thumb.asset_id
+                elif step == "review":
+                    decision = self.review.run(
+                        ctx, [], auto_approve=job.prefs.auto_publish or self.settings.safety.dry_run)
+                    if not decision.approved:
+                        job.state = JobState.INPUT_REQUIRED
+                        self.job_store.upsert(job)
+                        log.info("job.paused_for_review", job_id=job.job_id)
+                        return job
+                elif step == "publish":
+                    job.publish_state = self._publish_generate(ctx, job, script)
+                job.step_cursor.completed_steps.append(step)
+                job.step_cursor.last_step_task_id = new_id("tsk")
+                self.job_store.upsert(job)
+                log.info("job.step.done", step=step, job_id=job.job_id)
+            except Exception as e:  # noqa: BLE001
+                retriable = not isinstance(e, (PolicyError,))
+                job.state = JobState.FAILED
+                job.error = JobError(code=type(e).__name__, message=str(e), step=step, retriable=retriable)
+                self.job_store.upsert(job)
+                log.error("job.step.failed", step=step, job_id=job.job_id, error=str(e))
+                raise
+
+        job.state = JobState.COMPLETED
+        self.job_store.upsert(job)
+        log.info("generate_job.completed", job_id=job.job_id, reels=len(job.reels))
+        return job
+
+    def _publish_generate(self, ctx: StepContext, job: Job, script: Script) -> list[PublishState]:
+        from reelforge.publish.copywriting import fallback_copy, generate_copy
+        from reelforge.providers.base import Capability
+
+        states: list[PublishState] = []
+        conns = {c.platform: c for c in self.tenant_store.list_connections(job.tenant_id)}
+        llm = ctx.registry.get(Capability.LLM)
+        hook_txt = script.hook
+        body_txt = script.full_text
+        copy = generate_copy(llm, body=body_txt, hook=hook_txt) or fallback_copy(hook_txt, body_txt)
+        for reel in job.reels:
+            m = reel.manifest
+            for platform in job.prefs.target_platforms:
+                reel_ref = AssetRef(
+                    asset_id=reel.asset_id, tenant_id=job.tenant_id, kind="reel", mime="video/mp4",
+                    width=m.get("width", 1080), height=m.get("height", 1920),
+                    duration_ms=m.get("duration_ms", 0),
+                    uri=self._reel_uri(ctx, reel.asset_id, platform, job.tenant_id),
+                )
+                thumb_ref = (AssetRef(asset_id=reel.thumbnail_asset_id, tenant_id=job.tenant_id,
+                            kind="thumb", mime="image/png") if reel.thumbnail_asset_id else None)
+                conn = conns.get(platform)
+                post = PublishRequest(
+                    reel_ref=reel_ref, thumb_ref=thumb_ref,
+                    snippet={"title": copy[0], "description": body_txt,
+                             "tags": script.hashtags or copy[1]},
+                    platform=platform, privacy=job.prefs.privacy, channel_id=job.channel_id,
+                    bio_link=self._bio_link(ctx, job), hook=hook_txt, body=body_txt,
+                )
+                agent = self.pub_yt if platform == "youtube" else self.pub_ig
+                review_state = conn.app_review_state if conn else "not_required"
+                real = not ctx.settings.safety.dry_run
+                if real:
+                    from reelforge.publish.safety import SafetyGate
+                    ok, reason = SafetyGate(ctx.settings).check(post, self.tenant_store, job.tenant_id)
+                    if not ok:
+                        log.warning("publish.safety_skip", platform=platform, reason=reason)
+                        states.append(PublishState(reel_id=reel.reel_id, platform=platform,
+                                                   status="skipped", detail=f"safety: {reason}"))
+                        continue
+                result = agent.run(ctx, post, app_review_state=review_state)
+                states.append(PublishState(
+                    reel_id=reel.reel_id, platform=platform, status=result.status,
+                    external_id=result.external_id,
+                    posted_at=result.posted_at.isoformat() if result.posted_at else None,
+                    detail=result.detail))
+        return states
 
     # ------------------------------------------------------------------ #
     def _publish(self, ctx: StepContext, job: Job, scored: list[ScoredClip]) -> list[PublishState]:
@@ -350,4 +566,12 @@ def _state_for(step: str) -> str:
         "discover": "discovering", "score": "scoring", "select": "selecting",
         "review": "awaiting_review", "compose": "composing",
         "thumbnail": "thumbnailing", "publish": "publishing",
+    }.get(step, "submitted")
+
+
+def _state_for_generate(step: str) -> str:
+    return {
+        "trend_research": "researching", "script": "scripting", "voiceover": "voiceover",
+        "avatar": "avatar_gen", "broll": "broll_gen", "generate_compose": "gen_composing",
+        "review": "awaiting_review", "thumbnail": "thumbnailing", "publish": "publishing",
     }.get(step, "submitted")

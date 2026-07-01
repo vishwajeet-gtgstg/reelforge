@@ -36,5 +36,6 @@ class ThumbnailAgent(Agent):
             )
         # Fallback: image_gen provider (DryRun placeholder in dryrun_all).
         img = ctx.registry.get(Capability.IMAGE_GEN)
-        prompt = f"Bold click-worthy thumbnail: {scored.candidate.hook_text[:80]}"
+        hook = (scored.candidate.hook_text if scored and scored.candidate else "reel")
+        prompt = f"Bold click-worthy thumbnail: {hook[:80]}"
         return img.generate(prompt)

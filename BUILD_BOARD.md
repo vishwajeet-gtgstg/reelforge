@@ -103,11 +103,21 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 
 ---
 
-**Last updated:** Phase 6.2 complete — real YouTube Analytics retention fetch (the data
-source for the learning loop), credential-gated with synthetic fallback. **The ENTIRE
-architecture is now implemented and exercised**: every processing provider is real, both
-publishers are real (credential-gated + safety-gated), and the retention loop fetches real
-data when OAuth is present. 56 tests green, 1 skipped.
-Remaining (all need external input or violate the laptop caution): live verification,
-Phase 7 SaaS hardening (Postgres/S3/Redis/UI — premature), Phase 4.3 Flux B-roll (heavy
-diffusion).
+## Generation-from-scratch pipeline (hosted APIs: Replicate/fal/Runway/ElevenLabs)
+
+| Phase | Component | Status |
+|---|---|---|
+| **G0** skeleton + DryRun generate (no spend) | ✅ | AVATAR cap+Protocol+DryRunAvatar; hosted adapter abstraction; GenerateSettings+generate.toml; JobKind.GENERATE+`_process_generate`; 6 agents (trend/script/voice/avatar/broll/compose reusing render_reel); CostLedger; `reelforge generate run` |
+| **G0** tests | ✅ | 57 green, 1 skipped (`test_generate_dryrun.py`) |
+| **G1** real ElevenLabs TTS + LLM scriptwriter | ⬜ | credential-gated; word alignment |
+| **G2** real AVATAR (fal OmniHuman, ≤30s chunking) + channel face + consent gate | ⬜ | external_requests resume |
+| **G3** real VIDEO_GEN B-roll + full generation_composition | ⬜ | avatar+broll+music, -14 LUFS |
+| **G4** trend research (Reddit/YouTube/GDELT/pytrends) | ⬜ | curated audio (Meta/TikTok audio has no API) |
+| **G5** webhook resumption + cost dashboard | ⬜ | fal ED25519 verify; PENDING_EXTERNAL |
+| **G6** curated audio + royalty-free music | ⬜ | |
+
+**Last updated:** G0 complete — the generation-from-scratch pipeline runs end-to-end at $0
+(trend→script→voice→avatar→broll→compose→publish), emitting a real 9:16 reel. Hosted
+generation providers are gated behind `generate.allow_paid` (DryRun until you opt in + add
+API tokens). 57 tests green, 1 skipped. Repurpose pipeline unchanged.
+Next: G1 (ElevenLabs TTS + LLM script) — needs an ElevenLabs key.

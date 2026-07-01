@@ -39,6 +39,7 @@ class Capability(str, Enum):
     IMAGE_GEN = "image_gen"
     TTS = "tts"
     VIDEO_GEN = "video_gen"
+    AVATAR = "avatar"  # talking-head: face image + audio -> lip-synced video
 
 
 class License(str, Enum):
@@ -151,6 +152,15 @@ class VideoGenProvider(Protocol):
     def generate(self, prompt: str, *, duration_s: float = 3.0) -> AssetRef: ...
 
 
+class AvatarProvider(Protocol):
+    """Talking-head: a face image + an audio clip -> a lip-synced talking video."""
+
+    meta: ProviderMeta
+
+    def generate(self, face_image_uri: str, audio_uri: str, *,
+                 duration_s: float | None = None, aspect: str = "9:16") -> AssetRef: ...
+
+
 __all__ = [
     "Capability",
     "License",
@@ -168,4 +178,5 @@ __all__ = [
     "ImageGenProvider",
     "TTSProvider",
     "VideoGenProvider",
+    "AvatarProvider",
 ]

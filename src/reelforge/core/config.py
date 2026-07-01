@@ -69,6 +69,7 @@ class ProvidersSettings(BaseModel):
     image_gen: str = "dryrun"
     tts: str = "dryrun"
     video_gen: str = "dryrun"
+    avatar: str = "dryrun"
     # Per-provider tuning tables (free-form; read by each provider impl). TOML tables
     # like [providers.asr_faster_whisper] land here as dicts.
     asr_faster_whisper: dict[str, Any] = Field(default_factory=dict)
@@ -81,6 +82,32 @@ class FileserverSettings(BaseModel):
     public_base_url: str = ""  # set to a cloudflared/ngrok URL for IG dev fetch
 
 
+class HostedSettings(BaseModel):
+    """Token env-var names + polling for hosted generation APIs (Replicate/fal/...)."""
+    replicate_token_env: str = "REPLICATE_API_TOKEN"
+    fal_key_env: str = "FAL_KEY"
+    elevenlabs_token_env: str = "ELEVENLABS_API_KEY"
+    runway_token_env: str = "RUNWAY_API_KEY"
+    heygen_token_env: str = "HEYGEN_API_KEY"
+    poll_interval_s: float = 5.0
+    webhook_base_url: str = ""   # G5; empty => G1 blocking poll
+
+
+class GenerateSettings(BaseModel):
+    enabled: bool = True
+    # Master switch for PAID / requires_opt_in generation providers. False (default) =>
+    # the registry falls every generation capability back to DryRun (zero spend).
+    allow_paid: bool = False
+    default_cost_ceiling_usd: float = 3.0
+    avatar_face_asset_id: str = ""   # channel base face (consent=owner); G2
+    music_asset_id: str = ""         # optional royalty-free bed; G6
+    target_durations_ms: list[int] = Field(default_factory=lambda: [30000, 45000, 60000])
+    step_timeout_s: int = 300
+    hosted: HostedSettings = HostedSettings()
+    # Per-model config: name -> {provider, endpoint, version, price_*, max_duration_s, ...}
+    models: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="REELFORGE__", env_nested_delimiter="__")
 
@@ -90,6 +117,7 @@ class Settings(BaseSettings):
     tenant: TenantSettings = TenantSettings()
     providers: ProvidersSettings = ProvidersSettings()
     fileserver: FileserverSettings = FileserverSettings()
+    generate: GenerateSettings = GenerateSettings()
     profile: str = "dryrun"
 
 
@@ -145,6 +173,7 @@ def load_config(
 
     merged: dict[str, Any] = {"profile": profile}
     merged = _deep_merge(merged, _read_toml(config_dir / "base.toml"))
+    merged = _deep_merge(merged, _read_toml(config_dir / "generate.toml"))  # generation subsystem (always)
     merged = _deep_merge(merged, _read_toml(config_dir / f"{profile}.toml"))
     merged = _deep_merge(merged, _env_overrides())
 

@@ -244,3 +244,42 @@ class PublishResult(BaseModel):
     posted_at: datetime | None = None
     quota_used: int = 0
     detail: str = ""
+
+
+# --------------------------------------------------------------------------- #
+# Generation-from-scratch pipeline (trend -> script -> voice -> avatar -> reel)
+# --------------------------------------------------------------------------- #
+
+
+class TrendSignal(BaseModel):
+    text: str
+    source: str = ""           # reddit | youtube | gdelt | pytrends | curated
+    score: float = 0.0         # normalized momentum 0..1
+    url: str = ""
+    fetched_at: datetime | None = None
+
+
+class TrendReport(BaseModel):
+    niche: str = ""
+    rising_hooks: list[str] = Field(default_factory=list)
+    trending_topics: list[TrendSignal] = Field(default_factory=list)
+    trending_formats: list[str] = Field(default_factory=list)
+    breaking_news: list[TrendSignal] = Field(default_factory=list)
+    suggested_audio_names: list[str] = Field(default_factory=list)  # curated (audio isn't API-available)
+    fetched_at: datetime | None = None
+
+
+class Script(BaseModel):
+    """A generated short-form script (hook + body beats + CTA + shot directions)."""
+
+    title: str = ""
+    language: str = "en"
+    niche: str = ""
+    hook: str = ""                         # first-line hook (<=12 words)
+    body_sections: list[str] = Field(default_factory=list)  # beats
+    cta: str = "Follow for more."
+    full_text: str = ""                    # hook + body + cta (for TTS)
+    target_duration_ms: int = 45_000
+    shot_prompts: list[str] = Field(default_factory=list)  # B-roll prompts per beat
+    hashtags: list[str] = Field(default_factory=list)
+

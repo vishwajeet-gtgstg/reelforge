@@ -41,6 +41,19 @@ class JobState(str, Enum):
     REJECTED = "rejected"
     CANCELED = "canceled"
     INPUT_REQUIRED = "input_required"
+    # Generation-from-scratch pipeline
+    RESEARCHING = "researching"
+    SCRIPTING = "scripting"
+    VOICEOVER = "voiceover"
+    AVATAR_GEN = "avatar_gen"
+    BROLL_GEN = "broll_gen"
+    GEN_COMPOSING = "gen_composing"
+    PENDING_EXTERNAL = "pending_external"  # G5: waiting on a hosted-API webhook
+
+
+class JobKind(str, Enum):
+    REPURPOSE = "repurpose"   # long video -> clips -> reels
+    GENERATE = "generate"     # idea/trend -> script -> voice -> avatar -> reel
 
 
 # Ordered happy-path steps (terminal/handling states excluded).
@@ -48,6 +61,12 @@ STEPS = [
     "ingest", "transcribe", "active_speaker", "segment",
     "discover", "score", "select", "review",
     "compose", "thumbnail", "publish",
+]
+
+# Generation-from-scratch pipeline steps.
+GENERATE_STEPS = [
+    "trend_research", "script", "voiceover", "avatar", "broll",
+    "generate_compose", "thumbnail", "review", "publish",
 ]
 
 TERMINAL = {JobState.COMPLETED, JobState.SCHEDULED, JobState.FAILED,
@@ -108,6 +127,32 @@ class CostAccrued(BaseModel):
     model_calls: int = 0
 
 
+class GeneratePrefs(BaseModel):
+    niche: str = ""
+    language: str = "hi"
+    voice_id: str = ""                 # ElevenLabs voice id (empty = provider default)
+    avatar_face_asset_id: str = ""     # consent="owner" channel face (G2)
+    music_asset_id: str = ""           # optional royalty-free bed (G6)
+    cost_ceiling_usd: float = 3.0
+    target_duration_ms: int = 45_000
+    target_platforms: list[str] = Field(default_factory=lambda: ["youtube", "instagram"])
+    auto_publish: bool = False
+
+
+class ExternalRequest(BaseModel):
+    """A submitted hosted-API call, persisted so a crashed/resumed step re-polls
+    instead of re-submitting (no double-spend)."""
+
+    step: str
+    provider: str            # replicate | fal | elevenlabs | runway | heygen
+    request_id: str
+    chunk_index: int = 0
+    status: str = "submitted"   # submitted | succeeded | failed | timed_out
+    cost_usd: float = 0.0
+    output_asset_id: str = ""
+    submitted_at: datetime = Field(default_factory=_utcnow)
+
+
 class Job(BaseModel):
     job_id: str = Field(default_factory=job_id)
     tenant_id: str = "self"
@@ -116,6 +161,7 @@ class Job(BaseModel):
     idempotency_key: str = ""
     source_path: str = ""
     source_uri: str = ""
+    kind: JobKind = JobKind.REPURPOSE
 
     prefs: JobPrefs = Field(default_factory=JobPrefs)
 
@@ -138,6 +184,17 @@ class Job(BaseModel):
     step_cursor: StepCursor = Field(default_factory=StepCursor)
     error: JobError | None = None
     cost_accrued: CostAccrued = Field(default_factory=CostAccrued)
+
+    # --- generation-from-scratch pipeline (kind == GENERATE) --- #
+    generate_prefs: GeneratePrefs = Field(default_factory=GeneratePrefs)
+    trend_signals: dict[str, Any] | None = None       # serialized TrendReport
+    script: dict[str, Any] | None = None               # serialized Script
+    voiceover_ref: dict[str, Any] | None = None        # serialized AssetRef (audio)
+    voiceover_duration_ms: int = 0
+    avatar_ref: dict[str, Any] | None = None           # serialized AssetRef (talking-head video)
+    broll_refs: list[dict[str, Any]] = Field(default_factory=list)
+    music_ref: dict[str, Any] | None = None
+    external_requests: list[ExternalRequest] = Field(default_factory=list)
 
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)

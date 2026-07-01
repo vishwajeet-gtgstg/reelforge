@@ -107,6 +107,42 @@ def job_show(job_id: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
+gen_app = typer.Typer(no_args_is_help=True, help="Generate reels from scratch (trend -> avatar -> reel)")
+app.add_typer(gen_app, name="generate")
+
+
+@gen_app.command("run")
+def generate_run(
+    niche: str = typer.Option(..., "--niche", "-n", help="Content niche, e.g. 'personal finance'."),
+    duration_ms: int = typer.Option(45_000, "--duration-ms"),
+    language: str = typer.Option("hi", "--language", "-l"),
+    voice_id: str = typer.Option("", "--voice-id", help="ElevenLabs voice id (G1)."),
+    dry_run: bool | None = typer.Option(None, "--dry-run/--no-dry-run"),
+    auto_publish: bool = typer.Option(False, "--auto-publish"),
+    cost_ceiling: float = typer.Option(3.0, "--cost-ceiling", help="Max USD to spend on hosted APIs."),
+    platforms: str = typer.Option("youtube,instagram", "--platforms", "-p"),
+    channel: str = typer.Option("", "--channel"),
+    tenant: str = typer.Option("self", "--tenant"),
+) -> None:
+    """Generate a reel from scratch: trend -> script -> voice -> avatar -> reel."""
+    from reelforge.control.orchestrator import CreateGenerateJobRequest, Orchestrator
+
+    orch = Orchestrator()
+    if not channel:
+        chs = [c for c in orch.tenant_store.list_channels(tenant) if c.platform == "youtube"]
+        channel = chs[0].channel_id if chs else ""
+    req = CreateGenerateJobRequest(
+        niche=niche, tenant_id=tenant, channel_id=channel, language=language,
+        voice_id=voice_id, duration_ms=duration_ms,
+        target_platforms=[p.strip() for p in platforms.split(",") if p.strip()],
+        dry_run=dry_run, auto_publish=auto_publish, cost_ceiling_usd=cost_ceiling,
+    )
+    job = orch.create_generate_job(req)
+    job = orch.process(job)
+    _print_job(job)
+
+
+# --------------------------------------------------------------------------- #
 @app.command("serve")
 def serve(
     agent: str = typer.Argument(..., help="Agent name, e.g. orchestrator, transcription."),

@@ -31,6 +31,7 @@ from reelforge.providers.base import (
     ASRProvider,
     ActiveSpeakerProvider,
     AudioEventsProvider,
+    AvatarProvider,
     Capability,
     DiarizationProvider,
     EmbeddingProvider,
@@ -297,6 +298,25 @@ class DryRunVideoGen:
         )
 
 
+class DryRunAvatar:
+    meta = ProviderMeta(
+        name="dryrun", capability=Capability.AVATAR, license=License.APACHE_2_0, tier=Tier.DRYRUN
+    )
+
+    def __init__(self, tenant_id: str = "self") -> None:
+        self.tenant_id = tenant_id
+
+    def generate(self, face_image_uri: str, audio_uri: str, *,
+                 duration_s: float | None = None, aspect: str = "9:16") -> AssetRef:
+        return _placeholder_asset(
+            tenant_id=self.tenant_id,
+            kind="video",
+            mime="video/mp4",
+            name="dryrun_avatar.mp4",
+            payload=b"\x00\x00\x00\x18ftyp" + b"dryrun-avatar:" + (face_image_uri or "").encode()[:48],
+        )
+
+
 # --------------------------------------------------------------------------- #
 # Retention (used by retention_analytics; not a "provider" but kept here as a
 # dry-run fetcher so the feedback loop runs without YouTube Analytics access)
@@ -334,4 +354,5 @@ ALL_DRYRUN = {
     Capability.IMAGE_GEN: DryRunImageGen,
     Capability.TTS: DryRunTTS,
     Capability.VIDEO_GEN: DryRunVideoGen,
+    Capability.AVATAR: DryRunAvatar,
 }

@@ -1,0 +1,55 @@
+# Generation-from-scratch pipeline config (hosted APIs).
+# Safe by default: allow_paid=false => every generation capability falls back to DryRun
+# (zero spend). Set allow_paid=true + the relevant API token env to use real providers.
+
+[generate]
+enabled = true
+allow_paid = false               # master switch for PAID / requires_opt_in providers
+default_cost_ceiling_usd = 3.0   # per-job USD cap; breach => REJECTED + stop (no further spend)
+avatar_face_asset_id = ""        # channel base face (consent=owner); set via `channel set-avatar` (G2)
+music_asset_id = ""              # optional royalty-free bed (G6)
+target_durations_ms = [30000, 45000, 60000]
+step_timeout_s = 300             # G1 blocking-poll cap per hosted step
+
+[generate.hosted]
+replicate_token_env = "REPLICATE_API_TOKEN"
+fal_key_env = "FAL_KEY"
+elevenlabs_token_env = "ELEVENLABS_API_KEY"
+runway_token_env = "RUNWAY_API_KEY"
+heygen_token_env = "HEYGEN_API_KEY"
+poll_interval_s = 5.0
+webhook_base_url = ""            # G5; empty => G1 blocking poll
+
+# Per-model configs (price + endpoint + input map). Providers read generate.models[<name>].
+[generate.models.fal_omnihuman]
+provider = "fal"
+endpoint = "fal-ai/bytedance/omnichuman"
+price_per_sec = 0.14
+max_duration_s = 30.0            # >30s must be chunked (G2)
+aspect = "9:16"
+input_map = { face = "image_url", audio = "audio_url" }
+
+[generate.models.elevenlabs_multilingual_v2]
+provider = "elevenlabs"
+endpoint = "eleven_multilingual_v2"
+price_per_1k_chars = 0.10
+params = { stability = 0.5, similarity_boost = 0.75 }
+
+[generate.models.runway_gen4]
+provider = "runway"
+endpoint = "gen4_turbo"
+price_per_sec = 0.05
+aspect = "9:16"
+
+[generate.models.fal_ltx]
+provider = "fal"
+endpoint = "lightricks/ltx-video"
+price_per_sec = 0.045
+aspect = "9:16"
+
+[generate.models.replicate_sadtalker]
+provider = "replicate"
+endpoint = "cjwbw/sadtalker"
+version = ""                     # pin at G2 build time
+price_per_call = 0.094
+max_duration_s = 30.0
