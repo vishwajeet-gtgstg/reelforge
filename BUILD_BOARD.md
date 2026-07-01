@@ -109,15 +109,18 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 |---|---|---|
 | **G0** skeleton + DryRun generate (no spend) | ✅ | AVATAR cap+Protocol+DryRunAvatar; hosted adapter abstraction; GenerateSettings+generate.toml; JobKind.GENERATE+`_process_generate`; 6 agents (trend/script/voice/avatar/broll/compose reusing render_reel); CostLedger; `reelforge generate run` |
 | **G0** tests | ✅ | 57 green, 1 skipped (`test_generate_dryrun.py`) |
-| **G1** real ElevenLabs TTS + LLM scriptwriter | ⬜ | credential-gated; word alignment |
+| **G1** real TTS: macOS `say` (free local) + ElevenLabs (paid/gated) | ✅ | voiced reel via voiceover mux; allow_paid gate |
+| **G1** voiceover audio muxed into the reel (loudnorm) | ✅ | real voiced captioned reel, $0 cost |
 | **G2** real AVATAR (fal OmniHuman, ≤30s chunking) + channel face + consent gate | ⬜ | external_requests resume |
 | **G3** real VIDEO_GEN B-roll + full generation_composition | ⬜ | avatar+broll+music, -14 LUFS |
 | **G4** trend research (Reddit/YouTube/GDELT/pytrends) | ⬜ | curated audio (Meta/TikTok audio has no API) |
 | **G5** webhook resumption + cost dashboard | ⬜ | fal ED25519 verify; PENDING_EXTERNAL |
 | **G6** curated audio + royalty-free music | ⬜ | |
 
-**Last updated:** G0 complete — the generation-from-scratch pipeline runs end-to-end at $0
-(trend→script→voice→avatar→broll→compose→publish), emitting a real 9:16 reel. Hosted
-generation providers are gated behind `generate.allow_paid` (DryRun until you opt in + add
-API tokens). 57 tests green, 1 skipped. Repurpose pipeline unchanged.
-Next: G1 (ElevenLabs TTS + LLM script) — needs an ElevenLabs key.
+**Last updated:** G1 complete — real voiceover. macOS `say` TTS (free, local, no key) gives
+a real VOICED reel at $0; ElevenLabs (paid, Hindi, gated behind allow_paid) wired for
+quality. Voiceover audio is muxed into the reel + loudnormed. `reelforge generate run
+--niche X` on the local profile now produces a real voiced, captioned 9:16 reel. 61 tests
+green, 1 skipped.
+Next: G2 (real talking-head avatar via fal OmniHuman + channel face + consent gate) — needs
+a FAL key; or G3 (B-roll video-gen); or G4 (live trend research).

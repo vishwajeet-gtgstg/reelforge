@@ -41,3 +41,6 @@ models/
 .vscode/
 *.swp
 client_secret*.json
+
+# root-level demo reels (regenerable)
+/*.mp4

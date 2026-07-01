@@ -69,6 +69,8 @@ def _register_real() -> None:
         "reelforge.providers.llm_openai_compat",
         "reelforge.providers.diarization_pyannote",
         "reelforge.providers.audio_events_rms",
+        "reelforge.providers.gen.tts_say",
+        "reelforge.providers.gen.tts_elevenlabs",
     ):
         try:
             __import__(mod)
@@ -127,7 +129,7 @@ class ProviderRegistry:
             log.warning("provider.not_found_fallback", capability=capability.value, requested=name)
             name = "dryrun"
 
-        # License gate
+        # License gate + paid/opt-in gate.
         # (DryRun providers pass trivially; real providers are gated at import.)
         if name != "dryrun":
             inst = self._instantiate(capability, name)
@@ -135,6 +137,13 @@ class ProviderRegistry:
                 log.warning("provider.license_fallback_to_dryrun", capability=capability.value,
                             requested=name)
                 return self._instantiate(capability, "dryrun")
+            # Paid / opt-in providers (hosted generation) need generate.allow_paid=true.
+            if getattr(inst.meta, "tier", None) == Tier.PAID or getattr(inst.meta, "requires_opt_in", False):
+                if not getattr(self.settings.generate, "allow_paid", False):
+                    log.info("provider.paid_not_allowed_fallback_dryrun",
+                             capability=capability.value, requested=name,
+                             hint="set REELFORGE__GENERATE__ALLOW_PAID=true + API token")
+                    return self._instantiate(capability, "dryrun")
             return inst
         return self._instantiate(capability, "dryrun")
 

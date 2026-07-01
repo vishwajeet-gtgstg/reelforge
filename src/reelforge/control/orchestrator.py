@@ -365,7 +365,8 @@ class Orchestrator:
                     job.broll_refs = [b.model_dump(mode="json") for b in broll_refs]
                 elif step == "generate_compose":
                     reel_ref, manifest = self.gen_compose.run(
-                        ctx, avatar_ref, broll_refs, captions, script)
+                        ctx, avatar_ref, broll_refs, captions, script,
+                        voiceover_ref=voiceover)
                     job.reels = [ReelRecord(
                         reel_id=manifest.reel_id, clip_id="generated", asset_id=reel_ref.asset_id,
                         video_uri=reel_ref.uri, manifest=manifest.model_dump(mode="json"),
