@@ -40,3 +40,4 @@ models/
 .idea/
 .vscode/
 *.swp
+client_secret*.json

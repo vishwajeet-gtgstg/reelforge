@@ -76,12 +76,54 @@ def refresh_and_persist(creds, token: OAuthToken, store: TenantStore, settings: 
 
 
 def run_youtube_consent(client_secrets_path: str, *, port: int = 8080):
-    """Run the desktop OAuth consent flow. Opens a browser; returns google Credentials."""
+    """Desktop OAuth consent flow. Opens a browser, catches the localhost callback,
+    exchanges the code, and returns google Credentials.
+
+    (google-auth-oauthlib 1.x removed Flow.run_local_server, so we drive the same flow
+    with authorization_url + a localhost http.server + fetch_token.)
+    """
+    import threading
+    import time
+    import webbrowser
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import parse_qs, urlparse
+
     from google_auth_oauthlib.flow import Flow
 
-    flow = Flow.from_client_secrets_file(client_secrets_path, scopes=_YT_SCOPES,
-                                         redirect_uri=f"http://localhost:{port}/")
-    auth_url, _ = flow.authorization_url(access_type="offline", include_granted_scopes=True,
-                                         prompt="consent")
+    flow = Flow.from_client_secrets_file(
+        client_secrets_path, scopes=_YT_SCOPES, redirect_uri=f"http://localhost:{port}/"
+    )
+    auth_url, _ = flow.authorization_url(access_type="offline", prompt="consent")
+    print("AUTH_URL_FOR_BROWSER:", auth_url, flush=True)
     log.info("oauth.consent_start", url=auth_url[:80] + "…")
-    return flow.run_local_server(port=port)  # blocks until the browser redirect lands
+
+    captured: dict = {"code": None}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            code = parse_qs(urlparse(self.path).query).get("code", [None])[0]
+            if code:
+                captured["code"] = code
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.end_headers()
+                self.wfile.write(b"<h1>ReelForge: auth successful</h1><p>You can close this tab.</p>")
+            else:
+                self.send_response(400)
+                self.end_headers()
+                self.wfile.write(b"no code in callback")
+
+        def log_message(self, *args):  # noqa: ARG002
+            pass
+
+    server = ThreadingHTTPServer(("localhost", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    webbrowser.open(auth_url)
+    deadline = time.time() + 300  # 5-minute window to complete consent
+    while captured["code"] is None and time.time() < deadline:
+        time.sleep(0.5)
+    server.shutdown()
+    if not captured["code"]:
+        raise RuntimeError("OAuth consent timed out (no code received within 5 minutes)")
+    flow.fetch_token(code=captured["code"])
+    return flow.credentials
