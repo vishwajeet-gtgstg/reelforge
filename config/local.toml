@@ -26,7 +26,7 @@ embedding = "dryrun"    # -> "bge-small" (Phase 3)
 image_gen = "dryrun"    # -> "flux-schnell" (Phase 4)
 tts = "macos_say"       # G1 — real voiceover via macOS `say` (free, local); -> "elevenlabs" (paid) when allow_paid
 video_gen = "dryrun"    # -> G3 (runway/fal/ltx)
-avatar = "dryrun"       # -> G2 (fal omnihuman)
+avatar = "fal_omnihuman" # G2 — real talking-head avatar (fal OmniHuman; needs FAL_KEY)
 
 # faster-whisper tuning (safe defaults for 16GB; bump to large-v3 on a GPU box)
 [providers.asr_faster_whisper]

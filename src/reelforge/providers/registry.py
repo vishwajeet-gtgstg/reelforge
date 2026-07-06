@@ -71,6 +71,7 @@ def _register_real() -> None:
         "reelforge.providers.audio_events_rms",
         "reelforge.providers.gen.tts_say",
         "reelforge.providers.gen.tts_elevenlabs",
+        "reelforge.providers.gen.avatar_fal_omnihuman",
     ):
         try:
             __import__(mod)
