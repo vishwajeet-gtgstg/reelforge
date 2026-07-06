@@ -9,7 +9,9 @@ hooks so the pipeline still produces a script.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 from reelforge.agents.base import Agent, StepContext
 from reelforge.core.types import TrendReport, TrendSignal
@@ -28,6 +30,18 @@ _DEFAULT = (
     ["talking-head + b-roll cuts", "text-on-screen hook"],
     ["lofi chill", "upbeat pop"],
 )
+
+_CURATED_AUDIO_PATH = Path(__file__).resolve().parents[3] / "data" / "curated_audio.json"
+
+
+def _load_curated_audio(niche: str) -> list[str]:
+    """Load trending audio suggestions from data/curated_audio.json (curated; no API)."""
+    try:
+        data = json.loads(_CURATED_AUDIO_PATH.read_text())
+        entry = data.get("niches", {}).get(niche.lower(), data.get("niches", {}).get("_default", {}))
+        return entry.get("trending", ["lofi chill", "upbeat pop"])
+    except Exception:  # noqa: BLE001  (file missing/parse -> fallback)
+        return ["lofi chill", "upbeat pop"]
 
 
 def _dedup(signals: list[TrendSignal]) -> list[TrendSignal]:
@@ -68,7 +82,8 @@ class TrendResearchAgent(Agent):
         topics = _dedup(topics)
         topics.sort(key=lambda t: t.score, reverse=True)
 
-        hooks, formats, audio = _CURATED.get(niche.lower(), _DEFAULT)
+        hooks, formats, _audio = _CURATED.get(niche.lower(), _DEFAULT)
+        audio = _load_curated_audio(niche)  # G6: curated per-niche audio suggestions (JSON)
         if topics:
             rising_hooks = [t.text for t in topics[:3]]
         else:

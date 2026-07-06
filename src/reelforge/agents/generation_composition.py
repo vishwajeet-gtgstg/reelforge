@@ -43,7 +43,7 @@ class GenerationCompositionAgent(Agent):
             policy_checks=[{"name": "consent", "passed": True, "detail": "dry-run"}],
         )
 
-        base = self._visual_base(ctx, avatar_ref, dur, voiceover_ref)
+        base = self._visual_base(ctx, avatar_ref, dur, voiceover_ref, music_ref)
         if base is None:  # no ffmpeg -> placeholder reel (still completes, $0)
             reel_ref = ctx.assets.put_bytes(
                 b"\x00\x00\x00\x18ftyp" + f"dryrun-gen-reel:{manifest.reel_id}".encode(),
@@ -64,7 +64,8 @@ class GenerationCompositionAgent(Agent):
         manifest.lufs = measure_lufs(ctx.assets.get_local(reel_ref.asset_id, ctx.tenant_id))
         return reel_ref, manifest
 
-    def _visual_base(self, ctx: StepContext, avatar_ref, duration_ms: int, voiceover_ref=None):
+    def _visual_base(self, ctx: StepContext, avatar_ref, duration_ms: int,
+                     voiceover_ref=None, music_ref=None):
         """Real avatar video if present; else a 9:16 test-pattern, muxed with the voiceover
         audio when it's real (so the reel is voiced). None if ffmpeg is unavailable."""
         from reelforge.data.media import probe_duration_ms
@@ -88,22 +89,54 @@ class GenerationCompositionAgent(Agent):
         except Exception:  # noqa: BLE001
             return None
 
-        # Mux voiceover audio if it's a real audio file (DryRun placeholder -> stay silent).
+        # Mux voiceover audio (+ optional music bed ducked under VO) if real files.
         vo_path = None
         if voiceover_ref is not None:
             p = ctx.assets.get_local(voiceover_ref.asset_id, ctx.tenant_id)
             if (probe_duration_ms(p) or 0) > 200:
                 vo_path = p
-        if vo_path is None:
-            return video_tmp.name
+        music_path = None
+        if music_ref is not None:
+            mp = ctx.assets.get_local(getattr(music_ref, "asset_id", ""), ctx.tenant_id)
+            if mp and (probe_duration_ms(mp) or 0) > 200:
+                music_path = mp
+        if vo_path is None and music_path is None:
+            return video_tmp.name  # silent base
+
         muxed = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
         muxed.close()
         try:
-            subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i", video_tmp.name, "-i", vo_path,
-                 "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", muxed.name],
-                check=True, timeout=180,
-            )
+            if vo_path and music_path:
+                # VO + music ducked: music at 15% volume, looped, amix with VO (VO dominant)
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error",
+                     "-i", video_tmp.name, "-i", vo_path, "-i", music_path,
+                     "-filter_complex",
+                     "[2:a]volume=0.15,aloop=loop=-1:size=2e9[m];"
+                     "[1:a][m]amix=inputs=2:duration=first:dropout_transition=0[a]",
+                     "-map", "0:v", "-map", "[a]",
+                     "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                     "-c:a", "aac", "-b:a", "128k", "-shortest", muxed.name],
+                    check=True, timeout=180,
+                )
+            elif music_path:
+                # Music only (no VO): gentle bed
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error",
+                     "-i", video_tmp.name, "-i", music_path,
+                     "-filter_complex", "[1:a]volume=0.25,aloop=loop=-1:size=2e9[a]",
+                     "-map", "0:v", "-map", "[a]",
+                     "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                     "-c:a", "aac", "-b:a", "128k", "-t", f"{secs:.1f}", muxed.name],
+                    check=True, timeout=180,
+                )
+            else:
+                # VO only
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", video_tmp.name, "-i", vo_path,
+                     "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", muxed.name],
+                    check=True, timeout=180,
+                )
             return muxed.name
         except Exception:  # noqa: BLE001
-            return video_tmp.name  # fall back to silent base
+            return video_tmp.name  # fall back to silent/simple base

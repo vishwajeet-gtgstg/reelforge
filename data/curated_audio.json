@@ -1,0 +1,21 @@
+{
+  "_comment": "Curated per-niche + per-mood audio track names. Meta/IG trending audio has NO public API and TikTok is academic-only, so these are manually curated suggestions (updated periodically). Royalty-free music beds are in data/music/ (CC0/Apache-2.0).",
+  "niches": {
+    "finance": {
+      "trending": ["Aesthetic - Tollan Kim", "Luxury vibe - trending", "Motivational beat", "Lofi study chill"],
+      "moods": {"energetic": ["Upbeat corporate", "Future bass drop"], "calm": ["Lofi chill", "Ambient pad"], "motivational": ["Epic build", "Cinematic inspire"]}
+    },
+    "tech": {
+      "trending": ["Synthwave retro", "Electronic pulse", "Tech house groove"],
+      "moods": {"energetic": ["Cyberpunk drive", "Future bass"], "calm": ["Ambient tech", "Minimal beat"]}
+    },
+    "fitness": {
+      "trending": ["Hype trap", "EDM workout mix", "Drum and bass run"],
+      "moods": {"energetic": ["Hard bass", "Stadium hype"], "calm": ["Yoga ambient", "Cooldown pad"]}
+    },
+    "_default": {
+      "trending": ["Lofi chill", "Upbeat pop", "Cinematic ambient"],
+      "moods": {"energetic": ["Upbeat pop", "Future bass"], "calm": ["Lofi chill", "Ambient pad"]}
+    }
+  }
+}
