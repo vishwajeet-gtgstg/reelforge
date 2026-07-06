@@ -18,7 +18,7 @@ from reelforge.core.types import AssetRef
 from reelforge.providers.base import Capability, License, ProviderMeta, Tier, TTSProvider
 from reelforge.providers.registry import provider
 
-_DEFAULT_VOICE = "21m00Tvm4TlyDqo7HQU5"  # ElevenLabs "Rachel" default; override via voice_ref_uri
+_DEFAULT_VOICE = "TX3LPaxmHKxFdv7VOQHJ"  # "Liam" — Energetic, Social Media Creator
 _MODEL = "eleven_multilingual_v2"
 _URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}/stream?output_format=mp3_44100_128"
 

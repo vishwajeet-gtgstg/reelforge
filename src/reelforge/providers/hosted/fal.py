@@ -30,6 +30,12 @@ _RUN_BASE = "https://fal.run"
 _JWKS = "https://rest.fal.ai/.well-known/jwks"
 _POLL_INTERVAL = 5.0
 _MAX_POLL = 300  # 5 minutes
+_UPLOAD_URL = "https://rest.fal.ai/upload/files"
+
+
+class FalAdapter:
+    def __init__(self, key: str) -> None:
+        if not key:
 
 
 class FalAdapter:
@@ -40,6 +46,24 @@ class FalAdapter:
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Key {self.key}", "Content-Type": "application/json"}
+
+    def upload(self, file_path: str, *, mime: str = "application/octet-stream") -> str:
+        """Upload a local file to fal storage → return a public CDN URL. Avoids needing
+        a public fileserver for inputs (face image, audio) to fal models."""
+        with open(file_path, "rb") as f:
+            r = httpx.post(
+                _UPLOAD_URL,
+                headers={"Authorization": f"Key {self.key}"},
+                files={"file": (os.path.basename(file_path), f, mime)},
+                timeout=120,
+            )
+        if r.status_code >= 400:
+            raise NonRetriableError(f"fal upload error {r.status_code}: {r.text[:300]}")
+        url = r.json().get("access_url")
+        if not url:
+            raise NonRetriableError(f"fal upload: no access_url in {r.json()}")
+        log.info("fal.upload", file=os.path.basename(file_path), url=url[:60])
+        return url
 
     def submit(self, model: HostedModelConfig, inputs: dict[str, Any],
                *, webhook_url: str | None = None) -> HostedRequest:

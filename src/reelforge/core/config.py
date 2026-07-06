@@ -109,7 +109,8 @@ class GenerateSettings(BaseModel):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="REELFORGE__", env_nested_delimiter="__")
+    model_config = SettingsConfigDict(env_prefix="REELFORGE__", env_nested_delimiter="__",
+                                      extra="ignore")
 
     safety: SafetySettings = SafetySettings()
     paths: PathsSettings = PathsSettings()

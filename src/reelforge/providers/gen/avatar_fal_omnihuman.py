@@ -53,10 +53,9 @@ class FalOmniHumanAvatar:
 
         store = get_asset_store()
 
-        # For fal OmniHuman, inputs need public HTTPS URLs for face + audio.
-        # If the URIs are internal (asset://), resolve to signed public URLs.
-        face_url = _resolve_public_url(face_image_uri, store, self.tenant_id)
-        audio_url = _resolve_public_url(audio_uri, store, self.tenant_id)
+        # Upload face + audio to fal storage (gets public CDN URLs, no fileserver needed).
+        face_url = _resolve_url(face_image_uri, store, self.tenant_id, self._adapter, "image/png")
+        audio_url = _resolve_url(audio_uri, store, self.tenant_id, self._adapter, "audio/mpeg")
 
         inputs = {"image_url": face_url, "audio_url": audio_url}
         log.info("avatar.omnihuman.submit", face=face_url[:60], audio=audio_url[:60],
@@ -71,16 +70,25 @@ class FalOmniHumanAvatar:
         ref = self._adapter.materialize(req, tenant_id=self.tenant_id,
                                         kind="video", mime="video/mp4",
                                         original_name="avatar_omnihuman.mp4")
-        # Estimate cost (duration * price/sec)
         cost = (duration_s or 30.0) * self._model.price_per_sec
         log.info("avatar.omnihuman.done", asset_id=ref.asset_id[:12],
                  cost_usd=round(cost, 2))
         return ref
 
 
-def _resolve_public_url(uri: str, store, tenant_id: str) -> str:
-    """If uri is asset://..., resolve to a signed public URL; else pass through."""
+def _resolve_url(uri: str, store, tenant_id: str, adapter, mime: str) -> str:
+    """Resolve a URI to a public HTTPS URL fal can fetch.
+
+    - ``https://...`` → pass through
+    - ``asset://<id>`` → local file → upload to fal storage → CDN URL
+    - bare path → local file → upload to fal storage → CDN URL
+    """
+    if uri.startswith("https://"):
+        return uri
+    # Resolve to a local file path
     if uri.startswith("asset://"):
-        asset_id = uri[len("asset://"):]
-        return store.signed_url(asset_id, ttl_seconds=3600, public=True, tenant_id=tenant_id)
-    return uri
+        path = store.get_local(uri[len("asset://"):], tenant_id)
+    else:
+        path = uri
+    # Upload to fal → get CDN URL (avoids needing fileserver + cloudflared)
+    return adapter.upload(str(path), mime=mime)
