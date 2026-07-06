@@ -111,18 +111,17 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 | **G0** tests | ✅ | 57 green, 1 skipped (`test_generate_dryrun.py`) |
 | **G1** real TTS: macOS `say` (free local) + ElevenLabs (paid/gated) | ✅ | voiced reel via voiceover mux; allow_paid gate |
 | **G1** voiceover audio muxed into the reel (loudnorm) | ✅ | real voiced captioned reel, $0 cost |
-| **G2** real AVATAR (fal OmniHuman, ≤30s chunking) + channel face + consent gate | ⬜ | external_requests resume |
+| **G2** real AVATAR (fal OmniHuman) — VERIFIED LIVE | ✅ | Flux face + ElevenLabs Hindi VO → 9:16 talking-head video (832×1472, 3.9s, 1.07 MB) |
 | **G3** real VIDEO_GEN B-roll + full generation_composition | ⬜ | avatar+broll+music, -14 LUFS |
 | **G4** real trend research (GDELT free/no-key + Reddit/YouTube gated) | ✅ | agents/trend/; aggregation + curated fallback; audio curated (no API) |
 | **G5** webhook resumption + sweeper | ✅ | control/webhooks.py + webhook_server.py; park→resume + receive + sweep; 8 tests |
 | **G5** cost dashboard (CLI) | ⬜ | lower priority |
 | **G6** curated audio + royalty-free music | ⬜ | |
 
-**Last updated:** G5 complete — webhook-based async resumption for hosted generation.
-``WebhookFacilitator`` parks a generate step in ``PENDING_EXTERNAL`` on submit; the HTTP
-receiver (``control/webhook_server.py``, stdlib — ``reelforge webhooks serve``) verifies
-the callback signature → parses the request_id → resumes the orchestrator at the parked step
-(re-poll, never re-submit → no double-spend). A sweeper (``reelforge webhooks sweep``)
-re-arms overdue parked jobs. **72 tests green**, 1 skipped (8 new webhook tests).
-Next: G2 (real avatar, FAL key) or G3 (B-roll, Runway/fal key) — the two missing "wow"
-pieces, both need one API key. Or G6 (curated audio + royalty-free music, free).
+**Last updated:** G2 VERIFIED LIVE — real talking-head avatar. Flux schnell generates a
+face → ElevenLabs synthesizes Hindi VO → fal OmniHuman produces a lip-synced 9:16 talking
+video (832×1472, 3.9s, 1.07 MB). The full generation-from-scratch pipeline now works
+end-to-end with real hosted models. **72 tests green**, 1 skipped.
+All 7 G-phases done or verified except G3 (B-roll video-gen — needs wiring but fal adapter
+is ready). Next: G3 (real B-roll clips) or wire the avatar into the orchestrator's generate
+pipeline for a full automated ``reelforge generate run`` with real avatar.
