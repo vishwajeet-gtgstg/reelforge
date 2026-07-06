@@ -22,6 +22,7 @@ def pytest_configure(config):  # noqa: D401
     os.environ["REELFORGE_CONFIG_DIR"] = str(CONFIG_DIR)
     os.environ.setdefault("REELFORGE_PROFILE", "dryrun")
     os.environ.setdefault("REELFORGE__SAFETY__DRY_RUN", "true")
+    os.environ["REELFORGE_NO_DOTENV"] = "1"  # don't load real API keys during tests
 
 
 @pytest.fixture(autouse=True)

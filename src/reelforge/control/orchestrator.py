@@ -354,11 +354,13 @@ class Orchestrator:
                     job.voiceover_ref = voiceover.model_dump(mode="json")
                     job.voiceover_duration_ms = script.target_duration_ms
                 elif step == "avatar":
-                    face = job.generate_prefs.avatar_face_asset_id or "asset://placeholder-face"
+                    face = job.generate_prefs.avatar_face_asset_id or ""
                     audio_uri = (voiceover.uri if voiceover and voiceover.uri
                                  else f"asset://{voiceover.asset_id}" if voiceover else "")
-                    avatar_ref = self.avatar.run(ctx, face, audio_uri,
-                                                 duration_s=job.voiceover_duration_ms / 1000)
+                    avatar_ref = self.avatar.run(
+                        ctx, face, audio_uri,
+                        duration_s=job.voiceover_duration_ms / 1000,
+                        niche=job.generate_prefs.niche)
                     job.avatar_ref = avatar_ref.model_dump(mode="json")
                 elif step == "broll":
                     broll_refs = self.broll.run(ctx, script.shot_prompts, script.target_duration_ms)

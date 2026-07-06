@@ -159,6 +159,27 @@ def _env_overrides() -> dict[str, Any]:
     return out
 
 
+def _load_dotenv():
+    """Load a .env file (KEY=VALUE) from the cwd into os.environ if present. Simple parser —
+    no quoting/escaping beyond stripping; comments and blanks skipped. Lets you keep all
+    keys in one gitignored file without a python-dotenv dependency.
+    Skipped during tests (REELFORGE_NO_DOTENV=1) so real keys don't leak into unit tests."""
+    if os.environ.get("REELFORGE_NO_DOTENV"):
+        return
+    env_path = Path(".env")
+    if not env_path.exists():
+        return
+    for line in env_path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip()
+        if key and key not in os.environ:  # don't override real env vars
+            os.environ[key] = value
+
+
 def load_config(
     profile: str | None = None,
     config_dir: Path | str | None = None,
@@ -171,6 +192,8 @@ def load_config(
 
     if profile is None:
         profile = os.environ.get("REELFORGE_PROFILE", "dryrun")
+
+    _load_dotenv()  # populate os.environ from .env before reading overrides
 
     merged: dict[str, Any] = {"profile": profile}
     merged = _deep_merge(merged, _read_toml(config_dir / "base.toml"))
