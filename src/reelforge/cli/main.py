@@ -143,6 +143,43 @@ def generate_run(
 
 
 # --------------------------------------------------------------------------- #
+webhook_app = typer.Typer(no_args_is_help=True, help="Generate-pipeline webhook receiver + sweeper (G5)")
+app.add_typer(webhook_app, name="webhooks")
+
+
+@webhook_app.command("serve")
+def webhooks_serve(
+    port: int = typer.Option(7097, "--port"),
+    host: str = typer.Option("127.0.0.1", "--host"),
+) -> None:
+    """Run the stdlib webhook receiver: POST /webhooks/{provider} -> verify -> resume."""
+    from reelforge.control.orchestrator import Orchestrator
+    from reelforge.control.webhook_server import serve_webhooks
+    from reelforge.control.webhooks import WebhookFacilitator
+    from reelforge.providers.hosted.fal import FalAdapter
+    from reelforge.providers.hosted.replicate import ReplicateAdapter
+
+    orch = Orchestrator()
+    # Real adapters verify with their token-keyed __init__; webhook-only path uses __new__
+    # to bypass the token check, so unsigned callbacks reject until real HTTP lands (G2/G3).
+    register = {"fal": FalAdapter.__new__(FalAdapter).verify_webhook,
+                "replicate": ReplicateAdapter.__new__(ReplicateAdapter).verify_webhook}
+    serve_webhooks(WebhookFacilitator(orch), register=register, host=host, port=port)
+
+
+@webhook_app.command("sweep")
+def webhooks_sweep() -> None:
+    """Re-arm parked generate jobs whose webhook is overdue (re-poll, never re-submit)."""
+    from reelforge.control.orchestrator import Orchestrator
+    from reelforge.control.webhooks import WebhookFacilitator, sweep
+
+    armed = sweep(WebhookFacilitator(Orchestrator()))
+    console.print(f"[green]✓[/green] Re-armed {len(armed)} overdue parked job(s)")
+    for rid in armed:
+        console.print(f"  • {rid}")
+
+
+# --------------------------------------------------------------------------- #
 @app.command("serve")
 def serve(
     agent: str = typer.Argument(..., help="Agent name, e.g. orchestrator, transcription."),

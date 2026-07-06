@@ -114,13 +114,15 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 | **G2** real AVATAR (fal OmniHuman, ≤30s chunking) + channel face + consent gate | ⬜ | external_requests resume |
 | **G3** real VIDEO_GEN B-roll + full generation_composition | ⬜ | avatar+broll+music, -14 LUFS |
 | **G4** real trend research (GDELT free/no-key + Reddit/YouTube gated) | ✅ | agents/trend/; aggregation + curated fallback; audio curated (no API) |
-| **G5** webhook resumption + cost dashboard | ⬜ | fal ED25519 verify; PENDING_EXTERNAL |
+| **G5** webhook resumption + sweeper | ✅ | control/webhooks.py + webhook_server.py; park→resume + receive + sweep; 8 tests |
+| **G5** cost dashboard (CLI) | ⬜ | lower priority |
 | **G6** curated audio + royalty-free music | ⬜ | |
 
-**Last updated:** G4 complete — real trend research. GDELT (free, no key) is the primary
-real source; Reddit (PRAW) + YouTube (mostPopular) are gated on creds; each tried
-independently with curated fallback so the script step always runs. 64 tests green, 1
-skipped. (GDELT parses correctly — verified by mock + one live 200 — but this sandbox's
-network to GDELT is flaky, so live runs here often use the curated fallback; works on a
-normally-connected machine.)
-Next: G2 (real avatar, FAL key) or G3 (B-roll video-gen, key) — both need an API key.
+**Last updated:** G5 complete — webhook-based async resumption for hosted generation.
+``WebhookFacilitator`` parks a generate step in ``PENDING_EXTERNAL`` on submit; the HTTP
+receiver (``control/webhook_server.py``, stdlib — ``reelforge webhooks serve``) verifies
+the callback signature → parses the request_id → resumes the orchestrator at the parked step
+(re-poll, never re-submit → no double-spend). A sweeper (``reelforge webhooks sweep``)
+re-arms overdue parked jobs. **72 tests green**, 1 skipped (8 new webhook tests).
+Next: G2 (real avatar, FAL key) or G3 (B-roll, Runway/fal key) — the two missing "wow"
+pieces, both need one API key. Or G6 (curated audio + royalty-free music, free).
