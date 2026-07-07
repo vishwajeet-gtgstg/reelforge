@@ -82,21 +82,24 @@ class FalAdapter:
                 continue
             status = sd.get("status", "")
             if status == "COMPLETED":
-                # The result may be in the status response itself, or need a separate fetch.
-                # Try the status response first (fal often includes result data on COMPLETED).
-                if isinstance(sd.get("data"), dict) or sd.get("video") or sd.get("images"):
-                    log.info("fal.raw_done_inline", endpoint=endpoint, request_id=request_id)
-                    return sd.get("data", sd)
-                # Otherwise fetch from response_url (try both queue + run base).
+                # THE FIX: fal's result is at /response (not the base request URL).
+                # The submit response_url doesn't include /response — we must append it.
+                result_url = response_url.rstrip("/") + "/response"
+                try:
+                    rr = httpx.get(result_url, headers=headers, timeout=60)
+                    if rr.status_code < 400:
+                        log.info("fal.raw_done", endpoint=endpoint, request_id=request_id)
+                        return rr.json()
+                except Exception:  # noqa: BLE001
+                    pass
+                # Fallback: try without /response (some endpoints differ)
                 for url in [response_url, response_url.replace("queue.fal.run", "fal.run")]:
                     try:
                         rr = httpx.get(url, headers=headers, timeout=60)
                         if rr.status_code < 400:
-                            log.info("fal.raw_done", endpoint=endpoint, request_id=request_id)
                             return rr.json()
                     except Exception:  # noqa: BLE001
                         continue
-                # If both fail, return whatever the status response had.
                 log.warning("fal.raw_result_fallback", endpoint=endpoint)
                 return sd
             if status in ("FAILED", "ERROR"):

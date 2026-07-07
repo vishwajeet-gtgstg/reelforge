@@ -23,8 +23,8 @@ from reelforge.providers.registry import provider
 
 log = get_logger("reelforge.providers.avatar_character")
 
-_FLUX = "fal-ai/flux/dev"                              # dev = photorealistic
-_VIDEO = "fal-ai/kling-video/master/image-to-video"   # Kling = smooth, high-quality (raw HTTP fallback)
+_FLUX = "fal-ai/flux/dev"                           # dev = photorealistic
+_VIDEO = "fal-ai/wan/v2.2-5b/image-to-video"        # Wan 2.2 5B = best motion quality per $
 
 
 @provider(ProviderMeta(
@@ -74,12 +74,21 @@ class CharacterLtxAvatar:
         char_path = get_asset_store().get_local(char_ref.asset_id, self.tenant_id)
         char_cdn_url = self._adapter.upload(str(char_path))
 
-        motion = f"{scene_prompt}, smooth cinematic camera movement, photorealistic, high quality, vertical composition"
+        motion = f"{scene_prompt}, smooth cinematic camera movement, photorealistic, high quality"
         log.info("character.video_start", model=_VIDEO, motion=motion[:80])
         video_model = HostedModelConfig(provider="fal", endpoint=_VIDEO)
         video_result = self._adapter.subscribe(video_model, {
             "prompt": motion,
             "image_url": char_cdn_url,
+            "enable_prompt_expansion": True,
+            "negative_prompt": "static, frozen, no movement, blurry, distorted, morphed limbs, low quality",
+            "num_frames": 81,
+            "resolution": "720p",
+            "aspect_ratio": "9:16",
+            "num_inference_steps": 40,
+            "guidance_scale": 3.5,
+            "interpolator_model": "film",
+            "num_interpolated_frames": 1,
         })
         # Upload the character image to fal CDN (LTX needs a public URL)
         from reelforge.data.store import get_asset_store
