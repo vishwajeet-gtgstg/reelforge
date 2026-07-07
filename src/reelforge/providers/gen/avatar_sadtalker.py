@@ -12,14 +12,14 @@ from __future__ import annotations
 import os
 
 from reelforge.core.errors import NonRetriableError
-from reelforge.core.logging import get_log
+from reelforge.core.logging import get_logger
 from reelforge.core.types import AssetRef
 from reelforge.providers.base import AvatarProvider, Capability, License, ProviderMeta, Tier
 from reelforge.providers.hosted import HostedModelConfig
 from reelforge.providers.hosted.fal import FalAdapter
 from reelforge.providers.registry import provider
 
-log = get_log("reelforge.providers.avatar_sadtalker")
+log = get_logger("reelforge.providers.avatar_sadtalker")
 
 _ENDPOINT = "fal-ai/sadtalker"
 
