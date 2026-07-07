@@ -94,14 +94,18 @@ def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, targe
     # Animated character mode — story-driven Hinglish with the character doing things
     if character_name and language == "hi":
         _CHAR_TEMPLATES = {
-            "hulk": ("3D render of Incredible Hulk character in modern Indian setting, expressive face, vibrant",
-                     "Hulk character picking things up, looking confused, comedy physical comedy, animated"),
-            "doraemon": ("3D render of Doraemon character with expressive face, blue robot cat, social media style",
-                         "Doraemon pulling gadget from pocket, excited movement, comedy animation"),
-            "samosa": ("anthropomorphic samosa character with cute eyes and mouth, talking pose, vibrant colors",
-                       "talking samosa character speaking with hand gestures, animated comedy"),
-            "plant": ("anthropomorphic potted plant character with face, cute expression, green leaves",
-                      "plant character swaying, talking, expressive face animation"),
+            "hulk": ("photorealistic Incredible Hulk, cinematic movie-quality CGI, realistic skin texture, "
+                     "muscular green character in modern Indian street setting, dramatic lighting, 8k photography",
+                     "Hulk character looking confused at a small object, gentle comedy movement, realistic motion"),
+            "doraemon": ("photorealistic Doraemon robot cat character, movie CGI quality, realistic blue fur texture, "
+                         "expressive face, modern room setting, professional lighting",
+                         "Doraemon character pulling a gadget from pocket, excited natural movement"),
+            "samosa": ("photorealistic talking samosa, real crispy golden samosa with cute cartoon eyes added, "
+                       "on a plate, kitchen setting, food photography quality, warm lighting",
+                       "samosa character wobbling and talking, comedy shaking motion, close-up"),
+            "plant": ("photorealistic potted plant with a face, real green plant with expressive eyes, "
+                      "windowsill setting, natural daylight, macro photography",
+                      "plant character swaying gently, leaves rustling, subtle expressive movement"),
         }
         char_prompt, scene_prompt = _CHAR_TEMPLATES.get(character_name.lower(), (
             f"3D render of {character_name} character, expressive face, social media style, vibrant colors",

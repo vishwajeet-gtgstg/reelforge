@@ -23,8 +23,8 @@ from reelforge.providers.registry import provider
 
 log = get_logger("reelforge.providers.avatar_character")
 
-_FLUX = "fal-ai/flux/dev"        # dev = photorealistic (schnell was cartoonish)
-_VIDEO = "fal-ai/wan-2.1-14b"    # Wan 14B = smooth, high-quality motion (LTX was choppy)
+_FLUX = "fal-ai/flux/dev"        # dev = photorealistic
+_VIDEO = "fal-ai/ltx-video"      # LTX = reliable image-to-video (Kling endpoint TBD with fal_client)
 
 
 @provider(ProviderMeta(
@@ -74,7 +74,7 @@ class CharacterLtxAvatar:
         char_path = get_asset_store().get_local(char_ref.asset_id, self.tenant_id)
         char_cdn_url = self._adapter.upload(str(char_path))
 
-        motion = f"{scene_prompt}, smooth cinematic camera movement, photorealistic, high quality, vertical 9:16"
+        motion = f"{scene_prompt}, smooth cinematic camera movement, photorealistic, high quality, vertical composition"
         log.info("character.video_start", model=_VIDEO, motion=motion[:80])
         video_model = HostedModelConfig(provider="fal", endpoint=_VIDEO)
         video_result = self._adapter.subscribe(video_model, {
@@ -88,12 +88,12 @@ class CharacterLtxAvatar:
 
         motion = f"{scene_prompt}, smooth cinematic camera, vertical 9:16"
         log.info("character.ltx_start", motion=motion[:80])
-        ltx_model = HostedModelConfig(provider="fal", endpoint=_LTX)
-        ltx_result = self._adapter.subscribe(ltx_model, {
+        video_model = HostedModelConfig(provider="fal", endpoint=_VIDEO)
+        video_result = self._adapter.subscribe(video_model, {
             "prompt": motion,
             "image_url": char_cdn_url,
         })
-        video_url = self._adapter.extract_url(ltx_result, kind="video")
+        video_url = self._adapter.extract_url(video_result, kind="video")
         video_ref = self._adapter.download(video_url, tenant_id=self.tenant_id,
                                            kind="video", mime="video/mp4",
                                            original_name="character_animated.mp4")
