@@ -18,6 +18,17 @@ REEL_W, REEL_H, REEL_FPS = 1080, 1920, 30
 LUFS_TARGET = -14.0
 
 
+def _probe_has_audio(path: str) -> bool:
+    try:
+        out = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
+             "stream=codec_type", "-of", "csv=p=0", path],
+            stderr=subprocess.DEVNULL, timeout=15)
+        return b"audio" in out
+    except Exception:  # noqa: BLE001
+        return False
+
+
 class GenerationCompositionAgent(Agent):
     """Compose the generated reel: avatar base + captions + hook/CTA (render_reel)."""
 
@@ -66,12 +77,69 @@ class GenerationCompositionAgent(Agent):
         render_reel(source=base, clip_start_ms=0, clip_end_ms=dur,
                     manifest=manifest.model_dump(mode="json"),
                     reframe={"crop_x": 0.5, "crop_y": 0.45, "scale": 1.0}, out_path=tmp.name)
+        # Ensure audio: if the rendered reel has no audio (render_reel's 48-overlay chain
+        # can drop it) but we have a real voiceover, mux + loudnorm the VO onto the reel.
+        final = self._ensure_audio(ctx, tmp.name, voiceover_ref, music_ref)
         reel_ref = ctx.assets.put(
-            tmp.name, tenant_id=ctx.tenant_id, kind="reel", mime="video/mp4",
+            final, tenant_id=ctx.tenant_id, kind="reel", mime="video/mp4",
             original_name=f"{manifest.reel_id}.mp4", duration_ms=dur, width=REEL_W, height=REEL_H, move=True)
         manifest.sha256 = reel_ref.asset_id
         manifest.lufs = measure_lufs(ctx.assets.get_local(reel_ref.asset_id, ctx.tenant_id))
         return reel_ref, manifest
+
+    def _ensure_audio(self, ctx, video_path: str, voiceover_ref, music_ref=None) -> str:
+        """Mux the voiceover (+ optional music bed) onto the rendered video if it has no audio."""
+        from reelforge.data.media import probe_duration_ms
+
+        has_audio = _probe_has_audio(video_path)
+        vo_path = None
+        if voiceover_ref:
+            p = ctx.assets.get_local(voiceover_ref.asset_id, ctx.tenant_id)
+            if (probe_duration_ms(p) or 0) > 200:
+                vo_path = p
+        if has_audio and (not music_ref or not vo_path):
+            return video_path  # already has audio; no need to re-mux
+        if not vo_path and not music_ref:
+            return video_path  # no audio sources
+        music_path = None
+        if music_ref:
+            mp = ctx.assets.get_local(getattr(music_ref, "asset_id", ""), ctx.tenant_id)
+            if mp and (probe_duration_ms(mp) or 0) > 200:
+                music_path = mp
+
+        out = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+        out.close()
+        try:
+            if vo_path and music_path:
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error",
+                     "-i", video_path, "-i", vo_path, "-i", music_path,
+                     "-filter_complex",
+                     "[2:a]volume=0.15,aloop=loop=-1:size=2e9[m];"
+                     "[1:a][m]amix=inputs=2:duration=first:dropout_transition=0,"
+                     "loudnorm=I=-14:TP=-1:LRA=11[a]",
+                     "-map", "0:v", "-map", "[a]",
+                     "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", out.name],
+                    check=True, timeout=180)
+            elif vo_path:
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error",
+                     "-i", video_path, "-i", vo_path,
+                     "-filter_complex", "[1:a]loudnorm=I=-14:TP=-1:LRA=11[a]",
+                     "-map", "0:v", "-map", "[a]",
+                     "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", out.name],
+                    check=True, timeout=180)
+            else:
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error",
+                     "-i", video_path, "-i", music_path,
+                     "-filter_complex", "[1:a]volume=0.25,aloop=loop=-1:size=2e9[a]",
+                     "-map", "0:v", "-map", "[a]",
+                     "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-t", "20", out.name],
+                    check=True, timeout=180)
+            return out.name
+        except Exception:  # noqa: BLE001
+            return video_path  # fall back to the video as-is
 
     def _visual_base(self, ctx: StepContext, avatar_ref, duration_ms: int,
                      voiceover_ref=None, music_ref=None):
