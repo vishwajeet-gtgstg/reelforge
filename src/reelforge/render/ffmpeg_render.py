@@ -121,8 +121,11 @@ def render_reel(
                 we = max(we, ws + 0.12)
                 p = tmpdir / f"kw_{ki}.png"
                 ki += 1
-                make_karaoke_png(words=words, highlight_index=j, out_path=p, video_w=w,
-                                 video_h=h, y_anchor=0.80, fontsize=60, font_path=font)
+                # Single-word caption (NOT full phrase with highlight): one word per PNG,
+                # large + centered. Eliminates caption overlap entirely.
+                make_text_png(text=_sanitize_text(words[j]), out_path=p, video_w=w, video_h=h,
+                              y_anchor=0.78, fontsize=72, color=(255, 255, 255), font_path=font,
+                              stroke_width=7)
                 overlays.append((p, ws, we))
         else:
             p = tmpdir / f"cap_{i}.png"

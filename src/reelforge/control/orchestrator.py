@@ -397,6 +397,20 @@ class Orchestrator:
                         reel_id=manifest.reel_id, clip_id="generated", asset_id=reel_ref.asset_id,
                         video_uri=reel_ref.uri, manifest=manifest.model_dump(mode="json"),
                         score=0.0, sha256=manifest.sha256)]
+                    # Automated quality guard: check the rendered reel for issues
+                    # (caption overlap, blur, saturation, dark frames). Catches problems
+                    # BEFORE showing the user, so they don't have to spot them.
+                    try:
+                        from reelforge.agents.quality_guard import QualityGuardAgent
+                        qg = QualityGuardAgent()
+                        qreport = qg.run(ctx, reel_ref)
+                        job.reels[0].manifest["quality_report"] = qreport
+                        critical = [i for i in qreport.get("issues", []) if i.get("severity") == "critical"]
+                        if critical:
+                            log.warning("quality.critical_issues", reel_id=reel_ref.asset_id[:12],
+                                        issues=[i["category"] for i in critical])
+                    except Exception as e:  # noqa: BLE001  (quality guard is advisory, not blocking)
+                        log.debug("quality.skip", error=str(e))
                 elif step == "thumbnail":
                     for reel in job.reels:
                         rr = AssetRef(asset_id=reel.asset_id, tenant_id=job.tenant_id,

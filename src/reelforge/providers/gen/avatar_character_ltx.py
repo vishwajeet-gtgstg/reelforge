@@ -23,8 +23,8 @@ from reelforge.providers.registry import provider
 
 log = get_logger("reelforge.providers.avatar_character")
 
-_FLUX = "fal-ai/flux/schnell"
-_LTX = "fal-ai/ltx-video"
+_FLUX = "fal-ai/flux/dev"        # dev = photorealistic (schnell was cartoonish)
+_VIDEO = "fal-ai/wan-2.1-14b"    # Wan 14B = smooth, high-quality motion (LTX was choppy)
 
 
 @provider(ProviderMeta(
@@ -54,13 +54,14 @@ class CharacterLtxAvatar:
         character_prompt = face_image_uri  # overloaded: prompt instead of image URL
         scene_prompt = audio_uri or "character looking around, gentle movement, speaking gesture"
 
-        # Step 1: Flux generates the character image
-        log.info("character.flux_start", prompt=character_prompt[:80])
+        # Step 1: Flux DEV generates a photorealistic character image
+        log.info("character.flux_dev_start", prompt=character_prompt[:80])
         flux_model = HostedModelConfig(provider="fal", endpoint=_FLUX)
         flux_result = self._adapter.subscribe(flux_model, {
-            "prompt": character_prompt,
-            "image_size": {"width": 768, "height": 1280},
-            "num_inference_steps": 4,
+            "prompt": character_prompt + ", photorealistic, 8k, professional photography, highly detailed",
+            "image_size": {"width": 832, "height": 1280},
+            "num_inference_steps": 20,
+            "guidance_scale": 3.5,
         })
         char_url = self._adapter.extract_url(flux_result, kind="image")
         char_ref = self._adapter.download(char_url, tenant_id=self.tenant_id,
@@ -68,7 +69,18 @@ class CharacterLtxAvatar:
                                           original_name="character.png")
         log.info("character.flux_done", asset_id=char_ref.asset_id[:12])
 
-        # Step 2: LTX animates the character image (image-to-video)
+        # Step 2: Wan 14B animates the character image (image-to-video) — smooth, high-quality
+        from reelforge.data.store import get_asset_store
+        char_path = get_asset_store().get_local(char_ref.asset_id, self.tenant_id)
+        char_cdn_url = self._adapter.upload(str(char_path))
+
+        motion = f"{scene_prompt}, smooth cinematic camera movement, photorealistic, high quality, vertical 9:16"
+        log.info("character.video_start", model=_VIDEO, motion=motion[:80])
+        video_model = HostedModelConfig(provider="fal", endpoint=_VIDEO)
+        video_result = self._adapter.subscribe(video_model, {
+            "prompt": motion,
+            "image_url": char_cdn_url,
+        })
         # Upload the character image to fal CDN (LTX needs a public URL)
         from reelforge.data.store import get_asset_store
         char_path = get_asset_store().get_local(char_ref.asset_id, self.tenant_id)
@@ -85,5 +97,5 @@ class CharacterLtxAvatar:
         video_ref = self._adapter.download(video_url, tenant_id=self.tenant_id,
                                            kind="video", mime="video/mp4",
                                            original_name="character_animated.mp4")
-        log.info("character.ltx_done", asset_id=video_ref.asset_id[:12])
+        log.info("character.video_done", asset_id=video_ref.asset_id[:12], model=_VIDEO)
         return video_ref
