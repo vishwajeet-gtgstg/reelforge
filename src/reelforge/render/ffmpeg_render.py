@@ -146,6 +146,17 @@ def render_reel(
         prev = out_label
     video_label = prev if overlays else "base"
 
+    # Progress bar: thin animated bar at the top that fills over the video duration.
+    # The #1 retention hack for Shorts/Reels — viewers see how much is left.
+    has_progress = manifest.get("visual_effects", {}).get("progress_bar", False)
+    if has_progress:
+        bar_label = "bar"
+        fc.append(
+            f"[{video_label}]drawbox=x=0:y=0:w='{w}*t/{dur_s:.2f}':h=8:"
+            f"color=0xFFE600@0.9:t=fill[{bar_label}]"
+        )
+        video_label = bar_label
+
     cmd = ["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(fc)]
     if _has_audio(Path(source)):
         fc_audio = f"[0:a]loudnorm=I=-14:TP=-1:LRA=11[aout]"

@@ -49,6 +49,7 @@ class GenerationCompositionAgent(Agent):
             reframes=[{"ms_range": [0, dur], "crop_x": 0.5, "crop_y": 0.45, "scale": 1.0}],
             language=script.language,
             policy_checks=[{"name": "consent", "passed": True, "detail": "dry-run"}],
+            visual_effects={"progress_bar": True},
         )
 
         base = self._visual_base(ctx, avatar_ref, dur, voiceover_ref, music_ref)
@@ -75,12 +76,15 @@ class GenerationCompositionAgent(Agent):
     def _visual_base(self, ctx: StepContext, avatar_ref, duration_ms: int,
                      voiceover_ref=None, music_ref=None):
         """Real avatar video if present; else a 9:16 test-pattern, muxed with the voiceover
-        audio when it's real (so the reel is voiced). None if ffmpeg is unavailable."""
-        from reelforge.data.media import probe_duration_ms
+        audio (+ optional music bed ducked under it). None if ffmpeg is unavailable.
+        For real avatars: applies blurred-background fill (Instagram Story look) + slow zoom."""
+        from reelforge.data.media import probe_duration_ms, probe_dimensions
 
         avatar_path = ctx.assets.get_local(avatar_ref.asset_id, ctx.tenant_id)
-        if (probe_duration_ms(avatar_path) or 0) > 500:  # real avatar video (G2+)
-            return avatar_path
+        avatar_dur = probe_duration_ms(avatar_path) or 0
+        if avatar_dur > 500:  # real avatar video (G2+)
+            return self._enhance_avatar(avatar_path, duration_ms)
+
         if not shutil.which("ffmpeg"):
             return None
 
@@ -148,3 +152,32 @@ class GenerationCompositionAgent(Agent):
             return muxed.name
         except Exception:  # noqa: BLE001
             return video_tmp.name  # fall back to silent/simple base
+
+    def _enhance_avatar(self, avatar_path: str, duration_ms: int) -> str:
+        """Post-process the raw avatar: blurred background fill (Instagram Story look) +
+        slow zoom (Ken Burns). Returns the enhanced video path."""
+        secs = max(3.0, duration_ms / 1000.0)
+        out = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+        out.close()
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error",
+                 "-i", avatar_path,
+                 "-filter_complex",
+                 # Blurred background: scale to cover 1080x1920 + heavy blur
+                 f"[0:v]scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=increase,"
+                 f"crop={REEL_W}:{REEL_H},gblur=sigma=30[bg];"
+                 # Foreground: scale avatar to fit width, keep aspect
+                 f"[0:v]scale={REEL_W}:-2[fg];"
+                 # Composite: foreground centered on blurred background
+                 f"[bg][fg]overlay=(W-w)/2:(H-h)/2,"
+                 # Slow zoom: subtle Ken Burns (1.0 → 1.06 over the clip)
+                 f"zoompan=z='min(zoom+0.0004,1.06)':d=1:s={REEL_W}x{REEL_H}:fps={REEL_FPS}",
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-t", f"{secs:.1f}",
+                 "-an",  # no audio (added later in composition)
+                 out.name],
+                check=True, timeout=180,
+            )
+            return out.name
+        except Exception:  # noqa: BLE001
+            return avatar_path  # fall back to raw avatar
