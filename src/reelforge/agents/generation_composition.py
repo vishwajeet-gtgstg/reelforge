@@ -84,8 +84,56 @@ class GenerationCompositionAgent(Agent):
             final, tenant_id=ctx.tenant_id, kind="reel", mime="video/mp4",
             original_name=f"{manifest.reel_id}.mp4", duration_ms=dur, width=REEL_W, height=REEL_H, move=True)
         manifest.sha256 = reel_ref.asset_id
+
+        # Auto-correction: run quality guard, then fix detected issues.
+        corrected = self._auto_correct(ctx, reel_ref)
+        if corrected:
+            reel_ref = corrected
         manifest.lufs = measure_lufs(ctx.assets.get_local(reel_ref.asset_id, ctx.tenant_id))
         return reel_ref, manifest
+
+    def _auto_correct(self, ctx, reel_ref):
+        """Run QualityGuard; if it finds saturation/blur issues, apply ffmpeg correction."""
+        try:
+            from reelforge.agents.quality_guard import QualityGuardAgent
+            qg = QualityGuardAgent()
+            report = qg.run(ctx, reel_ref)
+            issues = report.get("issues", [])
+            has_sat = any(i["category"] == "saturation" for i in issues)
+            has_blur = any(i["category"] == "blur" for i in issues)
+            if not has_sat and not has_blur:
+                return None  # no correctable issues
+        except Exception:  # noqa: BLE001
+            return None
+
+        # Build correction filter chain.
+        filters = []
+        if has_sat:
+            filters.append("eq=saturation=0.82")  # desaturate to counter AI over-saturation
+        if has_blur:
+            filters.append("unsharp=5:5:0.8:5:5:0.0")  # mild sharpen
+        if not filters:
+            return None
+
+        from reelforge.data.store import get_asset_store
+        store = get_asset_store()
+        src = str(store.get_local(reel_ref.asset_id, ctx.tenant_id))
+        tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+        tmp.close()
+        try:
+            vf = ",".join(filters)
+            has_aud = _probe_has_audio(src)
+            cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", src,
+                   "-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+            if has_aud:
+                cmd += ["-c:a", "copy"]
+            cmd += [tmp.name]
+            subprocess.run(cmd, check=True, timeout=180)
+            log.info("compose.auto_corrected", filters=vf, reel=reel_ref.asset_id[:12])
+            return store.put(tmp.name, tenant_id=ctx.tenant_id, kind="reel", mime="video/mp4",
+                             original_name=f"corrected_{reel_ref.asset_id[:8]}.mp4", move=True)
+        except Exception:  # noqa: BLE001
+            return None  # correction failed; keep the original
 
     def _ensure_audio(self, ctx, video_path: str, voiceover_ref, music_ref=None) -> str:
         """Mux the voiceover (+ optional music bed) onto the rendered video if it has no audio."""

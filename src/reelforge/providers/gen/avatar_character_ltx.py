@@ -23,8 +23,8 @@ from reelforge.providers.registry import provider
 
 log = get_logger("reelforge.providers.avatar_character")
 
-_FLUX = "fal-ai/flux/dev"        # dev = photorealistic
-_VIDEO = "fal-ai/ltx-video"      # LTX = reliable image-to-video (Kling endpoint TBD with fal_client)
+_FLUX = "fal-ai/flux/dev"                              # dev = photorealistic
+_VIDEO = "fal-ai/kling-video/master/image-to-video"   # Kling = smooth, high-quality (raw HTTP fallback)
 
 
 @provider(ProviderMeta(

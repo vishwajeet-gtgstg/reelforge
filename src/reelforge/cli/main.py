@@ -120,8 +120,11 @@ def generate_run(
                              help="engaging|funny|motivational|educational|shocking"),
     voice_id: str = typer.Option("", "--voice-id", help="ElevenLabs voice id (G1)."),
     character: str = typer.Option("", "--character", "-c",
-                                  help="Animated character: 'hulk'/'doraemon'/'samosa'/'plant' or custom name. "
-                                       "Generates a character-driven reel with animation (not talking-head)."),
+                                  help="Character name: 'hulk'/'doraemon'/'samosa'/'plant' or custom."),
+    character_mode: str = typer.Option("ken_burns", "--character-mode",
+                                       help="ken_burns (sharp image + zoom, cheapest/best quality) | "
+                                            "animated_character (video-gen animation) | "
+                                            "talking_head (OmniHuman lip-sync)"),
     dry_run: bool | None = typer.Option(None, "--dry-run/--no-dry-run"),
     auto_publish: bool = typer.Option(False, "--auto-publish"),
     cost_ceiling: float = typer.Option(3.0, "--cost-ceiling", help="Max USD to spend on hosted APIs."),
@@ -147,8 +150,13 @@ def generate_run(
         target_platforms=[p.strip() for p in platforms.split(",") if p.strip()],
         dry_run=dry_run, auto_publish=auto_publish, cost_ceiling_usd=cost_ceiling,
     )
-    job = orch.create_generate_job(req)
-    job = orch.process(job)
+    # Override avatar mode based on CLI flags
+    job_pre = orch.create_generate_job(req)
+    if character:
+        job_pre.generate_prefs.avatar_mode = character_mode
+    else:
+        job_pre.generate_prefs.avatar_mode = "talking_head"
+    job = orch.process(job_pre)
     _print_job(job)
 
 

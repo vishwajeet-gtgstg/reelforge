@@ -38,14 +38,49 @@ class FalAdapter:
 
     def subscribe(self, model: HostedModelConfig, inputs: dict[str, Any],
                   *, max_wait: float = 300) -> dict[str, Any]:
-        """Submit + poll + return result (via fal_client.subscribe). Raises on failure/timeout."""
-        import fal_client
+        """Submit + poll + return result. Tries fal_client first; falls back to raw HTTP
+        for multi-segment endpoints (e.g., kling-video/master/image-to-video) that
+        fal_client can't resolve."""
         log.info("fal.subscribe", endpoint=model.endpoint, inputs=list(inputs.keys()))
         try:
-            result = fal_client.subscribe(model.endpoint, arguments=inputs)
+            import fal_client
+            return fal_client.subscribe(model.endpoint, arguments=inputs)
         except Exception as e:  # noqa: BLE001
+            err = str(e).lower()
+            if "not found" in err or "path" in err:
+                log.info("fal.fallback_raw", endpoint=model.endpoint, reason=str(e)[:80])
+                return self._subscribe_raw(model.endpoint, inputs, max_wait)
             raise NonRetriableError(f"fal {model.endpoint} failed: {e}") from e
-        return result
+
+    def _subscribe_raw(self, endpoint: str, inputs: dict[str, Any],
+                       max_wait: float = 300) -> dict[str, Any]:
+        """Raw HTTP queue lifecycle (for endpoints fal_client can't handle)."""
+        import time
+        base = f"https://queue.fal.run/{endpoint}"
+        headers = {"Authorization": f"Key {self.key}", "Content-Type": "application/json"}
+        # Submit
+        r = httpx.post(base, json={"input": inputs}, headers=headers, timeout=30)
+        if r.status_code >= 400:
+            raise NonRetriableError(f"fal raw submit {r.status_code}: {r.text[:300]}")
+        request_id = r.json().get("request_id")
+        log.info("fal.raw_submitted", endpoint=endpoint, request_id=request_id)
+        # Poll
+        deadline = time.time() + max_wait
+        while time.time() < deadline:
+            sr = httpx.get(f"{base}/requests/{request_id}/status", headers=headers, timeout=30)
+            if sr.status_code >= 400:
+                raise NonRetriableError(f"fal raw status {sr.status_code}: {sr.text[:200]}")
+            status = sr.json().get("status", "")
+            if status == "COMPLETED":
+                rr = httpx.get(f"{base}/requests/{request_id}", headers=headers, timeout=60)
+                if rr.status_code >= 400:
+                    raise NonRetriableError(f"fal raw result {rr.status_code}")
+                log.info("fal.raw_done", endpoint=endpoint, request_id=request_id)
+                return rr.json()
+            if status in ("FAILED", "ERROR"):
+                raise NonRetriableError(f"fal {endpoint} failed: {sr.text[:300]}")
+            time.sleep(5)
+        raise NonRetriableError(f"fal {endpoint} timed out after {max_wait}s")
 
     def extract_url(self, result: dict, kind: str = "video") -> str:
         """Pull the primary output URL from a fal result (video/audio/image)."""

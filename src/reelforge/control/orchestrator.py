@@ -358,7 +358,20 @@ class Orchestrator:
                     job.voiceover_ref = voiceover.model_dump(mode="json")
                     job.voiceover_duration_ms = script.target_duration_ms
                 elif step == "avatar":
-                    if job.generate_prefs.avatar_mode == "animated_character":
+                    if job.generate_prefs.avatar_mode == "ken_burns":
+                        # Ken Burns: Flux photorealistic image + ffmpeg zoom (always sharp, no artifacts)
+                        import os
+                        char_prompt = (script.get("character_prompt") if isinstance(script, dict)
+                                       else getattr(script, "character_prompt", "")) or "character"
+                        if os.environ.get("FAL_KEY"):
+                            from reelforge.providers.gen.avatar_ken_burns import KenBurnsAvatar
+                            kb = KenBurnsAvatar(tenant_id=job.tenant_id)
+                            avatar_ref = kb.generate(char_prompt, "",
+                                                     duration_s=job.voiceover_duration_ms / 1000)
+                        else:
+                            from reelforge.providers.dryrun import DryRunAvatar
+                            avatar_ref = DryRunAvatar(tenant_id=job.tenant_id).generate(char_prompt, "")
+                    elif job.generate_prefs.avatar_mode == "animated_character":
                         # Animated character: Flux generates character → LTX animates (image-to-video).
                         # Uses the CharacterLtxAvatar provider directly (not OmniHuman).
                         import os
