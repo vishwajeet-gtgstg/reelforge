@@ -91,40 +91,77 @@ def _llm_script(llm, niche, language, hook_seed, trend, tone, hook_words, target
 
 def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, target_ms,
                       character_name="") -> Script:
-    # Animated character mode — story-driven Hinglish with the character doing things
+    # Animated character mode — MULTI-SCENE story with multiple characters + strong motion
     if character_name and language == "hi":
+        _DEFAULT_CHAR = ("photorealistic character, realistic, expressive face, cinematic lighting, 8k photography")
         _CHAR_TEMPLATES = {
             "hulk": ("photorealistic Incredible Hulk, cinematic movie-quality CGI, realistic skin texture, "
-                     "muscular green character in modern Indian street setting, dramatic lighting, 8k photography",
-                     "Hulk character looking confused at a small object, gentle comedy movement, realistic motion"),
-            "doraemon": ("photorealistic Doraemon robot cat character, movie CGI quality, realistic blue fur texture, "
-                         "expressive face, modern room setting, professional lighting",
-                         "Doraemon character pulling a gadget from pocket, excited natural movement"),
-            "samosa": ("photorealistic talking samosa, real crispy golden samosa with cute cartoon eyes added, "
-                       "on a plate, kitchen setting, food photography quality, warm lighting",
-                       "samosa character wobbling and talking, comedy shaking motion, close-up"),
+                     "muscular green character, dramatic lighting, 8k photography"),
+            "doraemon": ("photorealistic Doraemon robot cat character, movie CGI quality, realistic blue fur, "
+                         "expressive face, professional lighting"),
+            "samosa": ("photorealistic talking samosa, real crispy golden samosa with cute expressive eyes, "
+                       "food photography quality, warm lighting"),
             "plant": ("photorealistic potted plant with a face, real green plant with expressive eyes, "
-                      "windowsill setting, natural daylight, macro photography",
-                      "plant character swaying gently, leaves rustling, subtle expressive movement"),
+                      "natural daylight, macro photography"),
+            "banana": ("photorealistic talking banana character with a face, bright yellow, expressive eyes, "
+                       "kitchen counter, studio lighting"),
+            "robot": ("photorealistic friendly robot character, sleek white and blue design, expressive LED eyes, "
+                      "modern setting, cinematic lighting"),
         }
-        char_prompt, scene_prompt = _CHAR_TEMPLATES.get(character_name.lower(), (
-            f"3D render of {character_name} character, expressive face, social media style, vibrant colors",
-            f"{character_name} character moving, speaking, comedy animation, expressive",
-        ))
-        hook = f"{character_name.title()} ne yeh kiya aur sab ho gaye paagal!"
-        beats = [
-            f"Dekho kya hua — {character_name.title()} ko ek problem aati hai, aur woh gussa ho jata hai.",
-            "Phir ek idea aata hai dimaag mein — aur sab kuch change ho jata hai, twist!",
-            "End mein result itna funny hai, tum roFL karoge — save kar lo yeh reel.",
+        char_prompt = _CHAR_TEMPLATES.get(character_name.lower(),
+            (f"photorealistic {character_name} character, realistic, expressive face, cinematic lighting, 8k",))[0]
+        doraemon_prompt = _CHAR_TEMPLATES.get("doraemon", (_DEFAULT_CHAR,))[0]
+        samosa_prompt = _CHAR_TEMPLATES.get("samosa", (_DEFAULT_CHAR,))[0]
+
+        # Multi-scene script: each scene has a different character doing something + motion
+        # This creates a 30s comedy sketch with dynamic character changes
+        scenes = [
+            {
+                "character_prompt": char_prompt,
+                "motion_prompt": f"{character_name.title()} walking into frame confidently, looking around, then stopping suddenly with a shocked expression, dynamic full body movement",
+                "dialogue": f"{character_name.title()} aaj office aaya aur dekha — sab computer pe kaam kar rahe hain!",
+                "duration_s": 6.0,
+            },
+            {
+                "character_prompt": char_prompt if character_name.lower() == "doraemon" else doraemon_prompt,
+                "motion_prompt": "Doraemon jumping excitedly, pulling a gadget from the pocket, showing it off with big gestures, energetic movement",
+                "dialogue": "Ruko ruko! Is problem ke liye ek special gadget hai mere 4D pocket mein!",
+                "duration_s": 6.0,
+            },
+            {
+                "character_prompt": char_prompt,
+                "motion_prompt": f"{character_name.title()} looking at a tiny object with curiosity, tilting head, then scratching head in confusion, comedy reaction, gentle movements",
+                "dialogue": f"Arre! {character_name.title()} ko samajh nahi aaya yeh kaise kaam karta hai!",
+                "duration_s": 6.0,
+            },
+            {
+                "character_prompt": char_prompt if character_name.lower() == "samosa" else samosa_prompt,
+                "motion_prompt": "talking samosa character bouncing in, wobbling side to side, speaking with expressive gestures, comedy timing",
+                "dialogue": "Bhai, mujhe kha lo main zyada useful hoon! Bas chai chahiye!",
+                "duration_s": 6.0,
+            },
+            {
+                "character_prompt": char_prompt,
+                "motion_prompt": f"{character_name.title()} laughing heartily, slapping knee, then giving a thumbs up to camera, warm happy ending, natural movement",
+                "dialogue": "Aise comedy reels ke liye follow kar lo, promise maza aayega!",
+                "duration_s": 6.0,
+            },
         ]
-        cta = "Aise aur reels ke liye follow karo!"
-        shots = _visual_shots(niche, tone, beats)
-        full = f"{hook} " + " ".join(beats) + " " + cta
+
+        hook = f"{character_name.title()} office aaya aur sab ho gaye paagal!"
+        all_dialogue = " ".join(s["dialogue"] for s in scenes)
+        cta = "Follow karo for more!"
+        full = f"{hook} {all_dialogue} {cta}"
+
         return Script(
-            title=hook[:60], language=language, niche=niche, hook=hook, body_sections=beats,
-            cta=cta, full_text=full, target_duration_ms=target_ms, shot_prompts=shots,
-            hashtags=["reels", "viral", character_name.lower(), "comedy"],
-            character_prompt=char_prompt, scene_prompt=scene_prompt,
+            title=hook[:60], language=language, niche=niche, hook=hook,
+            body_sections=[s["dialogue"] for s in scenes],
+            cta=cta, full_text=full, target_duration_ms=target_ms,
+            shot_prompts=[s["motion_prompt"] for s in scenes],
+            hashtags=["reels", "viral", character_name.lower(), "comedy", "hinglish"],
+            character_prompt=char_prompt,
+            scene_prompt=scenes[0]["motion_prompt"],
+            scenes=scenes,
         )
     if character_name:  # English character mode
         hook = f"{character_name.title()} did THIS and everyone lost it!"

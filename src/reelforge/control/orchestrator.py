@@ -372,23 +372,39 @@ class Orchestrator:
                             from reelforge.providers.dryrun import DryRunAvatar
                             avatar_ref = DryRunAvatar(tenant_id=job.tenant_id).generate(char_prompt, "")
                     elif job.generate_prefs.avatar_mode == "animated_character":
-                        # Animated character: Flux generates character → LTX animates (image-to-video).
-                        # Uses the CharacterLtxAvatar provider directly (not OmniHuman).
+                        # Multi-scene animated character: each scene = Flux image → Wan motion
                         import os
-                        char_prompt = (script.get("character_prompt") if isinstance(script, dict)
-                                       else getattr(script, "character_prompt", "")) or "cute character"
-                        scene_prompt = (script.get("scene_prompt") if isinstance(script, dict)
-                                        else getattr(script, "scene_prompt", "")) or "character speaking"
-                        if os.environ.get("FAL_KEY"):
+                        scenes = (script.get("scenes") if isinstance(script, dict)
+                                  else getattr(script, "scenes", [])) or []
+                        if os.environ.get("FAL_KEY") and scenes:
                             from reelforge.providers.gen.avatar_character_ltx import CharacterLtxAvatar
                             char_provider = CharacterLtxAvatar(tenant_id=job.tenant_id)
+                            scene_clips = []
+                            for i, scene in enumerate(scenes):
+                                log.info("avatar.scene_start", scene=i,
+                                         character=scene.get("character_prompt","")[:40])
+                                clip = char_provider.generate(
+                                    scene["character_prompt"],
+                                    scene["motion_prompt"],
+                                    duration_s=scene.get("duration_s", 6.0))
+                                scene_clips.append(clip)
+                            # Store all clips; composition will concatenate them
+                            job.broll_refs = [c.model_dump(mode="json") for c in scene_clips]
+                            avatar_ref = scene_clips[0]  # first clip as the "main" avatar ref
+                        elif os.environ.get("FAL_KEY"):
+                            # Single-scene fallback
+                            from reelforge.providers.gen.avatar_character_ltx import CharacterLtxAvatar
+                            char_provider = CharacterLtxAvatar(tenant_id=job.tenant_id)
+                            char_prompt = (script.get("character_prompt") if isinstance(script, dict)
+                                           else getattr(script, "character_prompt", "")) or "character"
+                            scene_prompt = (script.get("scene_prompt") if isinstance(script, dict)
+                                            else getattr(script, "scene_prompt", "")) or "character speaking"
                             avatar_ref = char_provider.generate(
                                 char_prompt, scene_prompt,
                                 duration_s=job.voiceover_duration_ms / 1000)
                         else:
                             from reelforge.providers.dryrun import DryRunAvatar
-                            avatar_ref = DryRunAvatar(tenant_id=job.tenant_id).generate(
-                                char_prompt, scene_prompt)
+                            avatar_ref = DryRunAvatar(tenant_id=job.tenant_id).generate("character", "speaking")
                     else:
                         face = job.generate_prefs.avatar_face_asset_id or ""
                         audio_uri = (voiceover.uri if voiceover and voiceover.uri
@@ -400,8 +416,12 @@ class Orchestrator:
                             gender=job.generate_prefs.avatar_gender)
                     job.avatar_ref = avatar_ref.model_dump(mode="json")
                 elif step == "broll":
-                    broll_refs = self.broll.run(ctx, script.shot_prompts, script.target_duration_ms)
-                    job.broll_refs = [b.model_dump(mode="json") for b in broll_refs]
+                    # If multi-scene avatar already set broll_refs to scene clips, keep them.
+                    if job.broll_refs and len(job.broll_refs) > 1:
+                        broll_refs = [AssetRef.model_validate(b) for b in job.broll_refs]
+                    else:
+                        broll_refs = self.broll.run(ctx, script.shot_prompts, script.target_duration_ms)
+                        job.broll_refs = [b.model_dump(mode="json") for b in broll_refs]
                 elif step == "generate_compose":
                     reel_ref, manifest = self.gen_compose.run(
                         ctx, avatar_ref, broll_refs, captions, script,

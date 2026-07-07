@@ -10,6 +10,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 from reelforge.agents.base import Agent, StepContext
 from reelforge.core.types import Broll, Caption, ReelManifest, Script
@@ -63,7 +64,12 @@ class GenerationCompositionAgent(Agent):
             visual_effects={"progress_bar": True},
         )
 
-        base = self._visual_base(ctx, avatar_ref, dur, voiceover_ref, music_ref)
+        # Resolve scene clips (multi-scene mode stores them in broll_refs)
+        from reelforge.core.types import AssetRef
+        scene_clips = [AssetRef.model_validate(b) for b in broll_refs] if broll_refs else None
+
+        base = self._visual_base(ctx, avatar_ref, dur, voiceover_ref, music_ref,
+                                 scene_clips=scene_clips)
         if base is None:  # no ffmpeg -> placeholder reel (still completes, $0)
             reel_ref = ctx.assets.put_bytes(
                 b"\x00\x00\x00\x18ftyp" + f"dryrun-gen-reel:{manifest.reel_id}".encode(),
@@ -189,12 +195,54 @@ class GenerationCompositionAgent(Agent):
         except Exception:  # noqa: BLE001
             return video_path  # fall back to the video as-is
 
+    def _concat_scenes(self, ctx: StepContext, scene_clips: list) -> str | None:
+        """Concatenate multiple scene video clips into one continuous 9:16 video."""
+        if not shutil.which("ffmpeg") or not scene_clips:
+            return None
+        import tempfile
+        # Write a concat list file
+        tmpdir = Path(tempfile.mkdtemp(prefix="rf_concat_"))
+        list_file = tmpdir / "concat.txt"
+        lines = []
+        for clip in scene_clips:
+            p = ctx.assets.get_local(clip.asset_id, ctx.tenant_id)
+            # Re-encode each clip to a uniform format first (same codec/resolution)
+            uniform = tmpdir / f"scene_{len(lines)}.mp4"
+            try:
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(p),
+                     "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=increase,"
+                            f"crop={REEL_W}:{REEL_H}",
+                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24",
+                     "-an", str(uniform)],
+                    check=True, timeout=120)
+                lines.append(f"file '{uniform.absolute()}'")
+            except Exception:  # noqa: BLE001
+                continue
+        list_file.write_text("\n".join(lines))
+        out = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+        out.close()
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+                 "-i", str(list_file), "-c", "copy", out.name],
+                check=True, timeout=120)
+            log.info("compose.concat_done", clips=len(lines), out=out.name)
+            return out.name
+        except Exception:  # noqa: BLE001
+            return None
+
     def _visual_base(self, ctx: StepContext, avatar_ref, duration_ms: int,
-                     voiceover_ref=None, music_ref=None):
-        """Real avatar video if present; else a 9:16 test-pattern, muxed with the voiceover
-        audio (+ optional music bed ducked under it). None if ffmpeg is unavailable.
-        For real avatars: applies blurred-background fill (Instagram Story look) + slow zoom."""
+                     voiceover_ref=None, music_ref=None, scene_clips=None):
+        """Build the visual base. If multiple scene clips: concat them. Else use avatar.
+        Else synthesize a test-pattern. None if ffmpeg unavailable."""
         from reelforge.data.media import probe_duration_ms, probe_dimensions
+
+        # Multi-scene: concatenate all Wan clips into one continuous video
+        if scene_clips and len(scene_clips) > 1:
+            concat_path = self._concat_scenes(ctx, scene_clips)
+            if concat_path:
+                return concat_path
 
         avatar_path = ctx.assets.get_local(avatar_ref.asset_id, ctx.tenant_id)
         avatar_dur = probe_duration_ms(avatar_path) or 0

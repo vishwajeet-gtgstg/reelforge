@@ -81,14 +81,14 @@ class CharacterLtxAvatar:
             "prompt": motion,
             "image_url": char_cdn_url,
             "enable_prompt_expansion": True,
-            "negative_prompt": "static, frozen, no movement, blurry, distorted, morphed limbs, low quality",
-            "num_frames": 81,
+            "negative_prompt": "static, frozen, no movement, blurry, distorted, morphed limbs, low quality, sliding",
+            "num_frames": 161,           # ~6.7s at 24fps — more time for motion
             "resolution": "720p",
             "aspect_ratio": "9:16",
             "num_inference_steps": 40,
-            "guidance_scale": 3.5,
+            "guidance_scale": 4.5,       # higher = stronger motion adherence
             "interpolator_model": "film",
-            "num_interpolated_frames": 1,
+            "num_interpolated_frames": 2, # smoother motion
         })
         # Upload the character image to fal CDN (LTX needs a public URL)
         from reelforge.data.store import get_asset_store

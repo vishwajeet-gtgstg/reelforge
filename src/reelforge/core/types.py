@@ -285,4 +285,5 @@ class Script(BaseModel):
     # Animated character mode (avatar_mode="animated_character"):
     character_prompt: str = ""   # Flux prompt for the character image
     scene_prompt: str = ""       # LTX motion prompt (how the character moves)
+    scenes: list[dict] = Field(default_factory=list)  # multi-scene: [{character_prompt, motion_prompt, dialogue, duration_s}]
 
