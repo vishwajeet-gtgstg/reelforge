@@ -87,9 +87,13 @@ class GenerationCompositionAgent(Agent):
         render_reel(source=base, clip_start_ms=0, clip_end_ms=dur,
                     manifest=manifest.model_dump(mode="json"),
                     reframe={"crop_x": 0.5, "crop_y": 0.45, "scale": 1.0}, out_path=tmp.name)
-        # Ensure audio: if the rendered reel has no audio (render_reel's 48-overlay chain
-        # can drop it) but we have a real voiceover, mux + loudnorm the VO onto the reel.
-        final = self._ensure_audio(ctx, tmp.name, voiceover_ref, music_ref)
+        # Ensure audio: if multi-scene clips already have per-scene audio baked in,
+        # skip the full-VO mux (audio is already synced). Otherwise mux the full VO.
+        has_scene_audio = scene_clips and len(scene_clips) > 1
+        if has_scene_audio:
+            final = tmp.name  # audio already baked in per-scene; skip re-mux
+        else:
+            final = self._ensure_audio(ctx, tmp.name, voiceover_ref, music_ref)
         reel_ref = ctx.assets.put(
             final, tenant_id=ctx.tenant_id, kind="reel", mime="video/mp4",
             original_name=f"{manifest.reel_id}.mp4", duration_ms=dur, width=REEL_W, height=REEL_H, move=True)
@@ -214,7 +218,8 @@ class GenerationCompositionAgent(Agent):
                      "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=increase,"
                             f"crop={REEL_W}:{REEL_H}",
                      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24",
-                     "-an", uniform],
+                     "-c:a", "aac", "-b:a", "128k",  # PRESERVE audio (was -an = strip!)
+                     uniform],
                     check=True, timeout=120)
                 lines.append(f"file '{uniform}'")
                 log.info("concat.scene_encoded", index=i, path=uniform)
@@ -233,6 +238,15 @@ class GenerationCompositionAgent(Agent):
                 ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
                  "-i", list_file, "-c", "copy", out_file],
                 check=True, timeout=120)
+            # Re-encode to ensure audio is properly muxed (concat copy can desync audio)
+            reencoded = out_file + "_final.mp4"
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-i", out_file,
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                 "-c:a", "aac", "-b:a", "128k", reencoded],
+                check=True, timeout=120)
+            if os.path.exists(reencoded) and os.path.getsize(reencoded) > 1000:
+                os.replace(reencoded, out_file)
             if os.path.exists(out_file) and os.path.getsize(out_file) > 1000:
                 log.info("compose.concat_done", clips=len(lines), out=out_file)
                 return out_file

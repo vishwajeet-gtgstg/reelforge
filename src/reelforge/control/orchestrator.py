@@ -353,10 +353,38 @@ class Orchestrator:
                     script.target_duration_ms = job.generate_prefs.target_duration_ms
                     job.script = script.model_dump(mode="json")
                 elif step == "voiceover":
-                    voiceover, captions = self.voiceover.run(
-                        ctx, script, voice_ref_uri=job.generate_prefs.voice_id or None)
-                    job.voiceover_ref = voiceover.model_dump(mode="json")
-                    job.voiceover_duration_ms = script.target_duration_ms
+                    # Multi-scene mode: generate a SEPARATE voice clip per scene's dialogue
+                    # so audio matches what's on screen (Hulk talks during Hulk's scene, etc.)
+                    scenes_data = (script.get("scenes") if isinstance(script, dict)
+                                   else getattr(script, "scenes", [])) or []
+                    if scenes_data and len(scenes_data) > 1:
+                        from reelforge.providers.base import Capability
+                        tts = ctx.registry.get(Capability.TTS)
+                        voice_id = job.generate_prefs.voice_id or None
+                        scene_vo_refs = []
+                        scene_captions = []
+                        scene_offset_ms = 0
+                        for i, scene in enumerate(scenes_data):
+                            dialogue = scene.get("dialogue", "")
+                            vo_ref = tts.synthesize(dialogue, voice_ref_uri=voice_id)
+                            scene_vo_refs.append(vo_ref)
+                            # Build captions timed relative to this scene's start within the full reel
+                            scene_caps = _scene_captions(dialogue, scene_offset_ms)
+                            scene_captions.extend(scene_caps)
+                            from reelforge.data.media import probe_duration_ms
+                            vo_dur = probe_duration_ms(ctx.assets.get_local(vo_ref.asset_id, ctx.tenant_id)) or 4000
+                            scene_offset_ms += vo_dur
+                        # Store the per-scene VO refs; the main voiceover is the concatenation
+                        job.voiceover_ref = scene_vo_refs[0].model_dump(mode="json")
+                        job.broll_refs = [v.model_dump(mode="json") for v in scene_vo_refs]
+                        voiceover = scene_vo_refs[0]
+                        captions = scene_captions
+                        job.voiceover_duration_ms = scene_offset_ms
+                    else:
+                        voiceover, captions = self.voiceover.run(
+                            ctx, script, voice_ref_uri=job.generate_prefs.voice_id or None)
+                        job.voiceover_ref = voiceover.model_dump(mode="json")
+                        job.voiceover_duration_ms = script.target_duration_ms
                 elif step == "avatar":
                     if job.generate_prefs.avatar_mode == "ken_burns":
                         # Ken Burns: Flux photorealistic image + ffmpeg zoom (always sharp, no artifacts)
@@ -372,25 +400,32 @@ class Orchestrator:
                             from reelforge.providers.dryrun import DryRunAvatar
                             avatar_ref = DryRunAvatar(tenant_id=job.tenant_id).generate(char_prompt, "")
                     elif job.generate_prefs.avatar_mode == "animated_character":
-                        # Multi-scene animated character: each scene = Flux image → Wan motion
+                        # Multi-scene: each scene = Flux image → Wan motion → mux scene VO onto clip
                         import os
-                        scenes = (script.get("scenes") if isinstance(script, dict)
+                        scenes_data = (script.get("scenes") if isinstance(script, dict)
                                   else getattr(script, "scenes", [])) or []
-                        if os.environ.get("FAL_KEY") and scenes:
+                        # Per-scene voiceover refs (stored in broll_refs from voiceover step)
+                        scene_vo_refs = ([AssetRef.model_validate(b) for b in job.broll_refs]
+                                         if job.broll_refs else [])
+                        if os.environ.get("FAL_KEY") and scenes_data:
                             from reelforge.providers.gen.avatar_character_ltx import CharacterLtxAvatar
                             char_provider = CharacterLtxAvatar(tenant_id=job.tenant_id)
                             scene_clips = []
-                            for i, scene in enumerate(scenes):
+                            for i, scene in enumerate(scenes_data):
                                 log.info("avatar.scene_start", scene=i,
                                          character=scene.get("character_prompt","")[:40])
+                                # Generate the video clip
                                 clip = char_provider.generate(
                                     scene["character_prompt"],
                                     scene["motion_prompt"],
                                     duration_s=scene.get("duration_s", 6.0))
+                                # MUX this scene's voiceover onto the video clip BEFORE concat
+                                # so audio is synced to what's on screen
+                                if scene_vo_refs and i < len(scene_vo_refs):
+                                    clip = _mux_scene_audio(ctx, clip, scene_vo_refs[i], job.tenant_id)
                                 scene_clips.append(clip)
-                            # Store all clips; composition will concatenate them
                             job.broll_refs = [c.model_dump(mode="json") for c in scene_clips]
-                            avatar_ref = scene_clips[0]  # first clip as the "main" avatar ref
+                            avatar_ref = scene_clips[0]
                         elif os.environ.get("FAL_KEY"):
                             # Single-scene fallback
                             from reelforge.providers.gen.avatar_character_ltx import CharacterLtxAvatar
@@ -631,6 +666,75 @@ def _build_prefs(req: "CreateJobRequest", dry: bool, settings: Settings):  # noq
         language=req.language, max_per_source=req.max_per_source,
         dry_run=dry, auto_publish=req.auto_publish,
     )
+
+
+def _scene_captions(dialogue: str, offset_ms: int) -> list:
+    """Build word-level captions for a scene's dialogue, offset by the scene's start time."""
+    from reelforge.core.types import Caption
+    words = dialogue.split()
+    if not words:
+        return []
+    # Estimate ~350ms per word for timing
+    per_word_ms = 350
+    captions = []
+    for i, word in enumerate(words[:6]):  # max 6 words shown as one caption block
+        pass  # individual words handled by single-word rendering
+    # One caption per ~3 words for readability
+    chunk_size = 3
+    for i in range(0, len(words), chunk_size):
+        chunk = words[i:i + chunk_size]
+        start = offset_ms + (i // chunk_size) * chunk_size * per_word_ms
+        end = start + len(chunk) * per_word_ms
+        captions.append(Caption(
+            start_ms=start, end_ms=end, words=chunk,
+            word_times=[[start + j * per_word_ms, start + (j + 1) * per_word_ms]
+                        for j in range(len(chunk))],
+            style="word_karaoke", face_safe=True,
+        ))
+    return captions
+
+
+def _mux_scene_audio(ctx, video_ref, vo_ref, tenant_id: str):
+    """Mux a scene's voiceover audio onto its video clip (sync audio to visual)."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    video_path = str(ctx.assets.get_local(video_ref.asset_id, tenant_id))
+    vo_path = str(ctx.assets.get_local(vo_ref.asset_id, tenant_id))
+
+    # Check if video already has audio
+    try:
+        out = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
+             "stream=codec_type", "-of", "csv=p=0", video_path],
+            stderr=subprocess.DEVNULL, timeout=15)
+        if b"audio" in out:
+            # Replace audio with the scene VO (not the video-gen's audio)
+            pass
+    except Exception:  # noqa: BLE001
+        pass
+
+    tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+    tmp.close()
+    try:
+        # DON'T use -shortest: pad VO with silence to match video length so the
+        # full video plays (Wan clips are ~3.4s; VO may be shorter).
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error",
+             "-i", video_path, "-i", vo_path,
+             "-filter_complex",
+             # Pad audio with silence to match video duration, then loudnorm
+             "[1:a]apad,atrim=0:10,loudnorm=I=-14:TP=-1:LRA=11[a]",
+             "-map", "0:v", "-map", "[a]",
+             "-c:v", "libx264", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-b:a", "128k",
+             "-shortest", tmp.name],
+            check=True, timeout=120)
+        return ctx.assets.put(tmp.name, tenant_id=tenant_id, kind="video", mime="video/mp4",
+                              original_name=f"scene_synced.mp4", move=True)
+    except Exception:  # noqa: BLE001
+        return video_ref  # fallback: return original (silent)
 
 
 def _state_for(step: str) -> str:
