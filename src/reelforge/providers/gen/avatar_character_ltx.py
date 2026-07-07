@@ -82,14 +82,14 @@ class CharacterLtxAvatar:
             "image_url": char_cdn_url,
             "enable_prompt_expansion": True,
             "negative_prompt": "static, frozen, no movement, blurry, distorted, morphed limbs, low quality, sliding",
-            "num_frames": 161,           # ~6.7s at 24fps — more time for motion
+            "num_frames": 81,            # ~3.4s at 24fps — fast generation
             "resolution": "720p",
             "aspect_ratio": "9:16",
-            "num_inference_steps": 40,
-            "guidance_scale": 4.5,       # higher = stronger motion adherence
+            "num_inference_steps": 30,   # fewer steps = faster, still good quality
+            "guidance_scale": 4.5,
             "interpolator_model": "film",
-            "num_interpolated_frames": 2, # smoother motion
-        })
+            "num_interpolated_frames": 1,
+        }, max_wait=180)
         # Upload the character image to fal CDN (LTX needs a public URL)
         from reelforge.data.store import get_asset_store
         char_path = get_asset_store().get_local(char_ref.asset_id, self.tenant_id)

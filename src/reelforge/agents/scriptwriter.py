@@ -113,38 +113,25 @@ def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, targe
         doraemon_prompt = _CHAR_TEMPLATES.get("doraemon", (_DEFAULT_CHAR,))[0]
         samosa_prompt = _CHAR_TEMPLATES.get("samosa", (_DEFAULT_CHAR,))[0]
 
-        # Multi-scene script: each scene has a different character doing something + motion
-        # This creates a 30s comedy sketch with dynamic character changes
+        # Multi-scene: 3 scenes (fast, ~10s total), multiple characters
         scenes = [
             {
                 "character_prompt": char_prompt,
-                "motion_prompt": f"{character_name.title()} walking into frame confidently, looking around, then stopping suddenly with a shocked expression, dynamic full body movement",
+                "motion_prompt": f"{character_name.title()} walking into frame confidently, looking around with curiosity, then stopping with a surprised expression, dynamic full body movement",
                 "dialogue": f"{character_name.title()} aaj office aaya aur dekha — sab computer pe kaam kar rahe hain!",
-                "duration_s": 6.0,
+                "duration_s": 4.0,
             },
             {
                 "character_prompt": char_prompt if character_name.lower() == "doraemon" else doraemon_prompt,
-                "motion_prompt": "Doraemon jumping excitedly, pulling a gadget from the pocket, showing it off with big gestures, energetic movement",
-                "dialogue": "Ruko ruko! Is problem ke liye ek special gadget hai mere 4D pocket mein!",
-                "duration_s": 6.0,
+                "motion_prompt": "Doraemon appearing excitedly, raising both arms, showing something with big gestures, energetic bouncy movement",
+                "dialogue": "Ruko ruko! Iske liye ek special gadget hai mere 4D pocket mein!",
+                "duration_s": 4.0,
             },
             {
                 "character_prompt": char_prompt,
-                "motion_prompt": f"{character_name.title()} looking at a tiny object with curiosity, tilting head, then scratching head in confusion, comedy reaction, gentle movements",
-                "dialogue": f"Arre! {character_name.title()} ko samajh nahi aaya yeh kaise kaam karta hai!",
-                "duration_s": 6.0,
-            },
-            {
-                "character_prompt": char_prompt if character_name.lower() == "samosa" else samosa_prompt,
-                "motion_prompt": "talking samosa character bouncing in, wobbling side to side, speaking with expressive gestures, comedy timing",
-                "dialogue": "Bhai, mujhe kha lo main zyada useful hoon! Bas chai chahiye!",
-                "duration_s": 6.0,
-            },
-            {
-                "character_prompt": char_prompt,
-                "motion_prompt": f"{character_name.title()} laughing heartily, slapping knee, then giving a thumbs up to camera, warm happy ending, natural movement",
+                "motion_prompt": f"{character_name.title()} laughing heartily, giving a big thumbs up to camera, warm happy ending, natural joyful movement",
                 "dialogue": "Aise comedy reels ke liye follow kar lo, promise maza aayega!",
-                "duration_s": 6.0,
+                "duration_s": 4.0,
             },
         ]
 
