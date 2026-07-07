@@ -107,7 +107,43 @@ def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, targe
             "Do this consistently and the results compound faster than you'd expect.",
         ]
     cta = "Follow for one tip like this every day."
-    shots = [f"b-roll: {niche} concept visual", "b-roll: before/after contrast", "b-roll: result payoff"]
+    shots = _visual_shots(niche, tone, beats)
+    # Trim hook to learned word limit
+    hook = hook_seed[:hook_words * 8] if len(hook_seed) > hook_words * 8 else hook_seed
+    tags = ["reels", "viral", niche.split()[0].lower() if niche else "shorts"]
+    full = f"{hook} " + " ".join(beats) + " " + cta
+    return Script(title=hook[:60], language=language, niche=niche, hook=hook,
+                  body_sections=beats, cta=cta, full_text=full, target_duration_ms=target_ms,
+                  shot_prompts=shots, hashtags=tags)
+
+
+def _visual_shots(niche: str, tone: str, beats: list[str]) -> list[str]:
+    """Generate specific, visual B-roll prompts for each beat — not generic 'concept visual'."""
+    n = niche.lower()
+    if "finance" in n or "money" in n:
+        return ["close-up of Indian rupee notes fanned on a wooden table, warm lighting",
+                "screen recording of a savings app showing growing balance, green numbers",
+                "person writing a budget plan in a notebook, pen circling a number"]
+    elif "tech" in n or "ai" in n:
+        return ["macro shot of a smartphone screen with AI chat interface, fingers typing",
+                "circuit board close-up with glowing blue traces, cyberpunk aesthetic",
+                "split screen: old bulky phone vs sleek modern phone side by side"]
+    elif "fitness" in n or "health" in n:
+        return ["dumbbells on a gym floor, dramatic side lighting, sweat droplets",
+                "person doing push-ups, low angle, morning sun through window",
+                "healthy meal prep: colorful vegetables in containers, top-down shot"]
+    elif "food" in n or "cook" in n:
+        return ["steam rising from a hot pan of Indian curry, close-up, golden hour",
+                "hands chopping fresh vegetables on a wooden cutting board, fast motion",
+                "finished dish plated beautifully, garnish being sprinkled, restaurant style"]
+    else:
+        # Generic but specific visual prompts per beat
+        visuals = []
+        for beat in beats:
+            # Extract key words from the beat and make them visual
+            key = beat.split(",")[0].split(".")[0][:40]
+            visuals.append(f"cinematic shot illustrating: {key}, dramatic lighting, vertical composition")
+        return visuals[:3] or ["cinematic establishing shot, dramatic sky, vertical composition"]
     tags = ["reels", "viral", niche.split()[0].lower() if niche else "shorts"]
     # Trim hook to learned word limit
     hook = hook_seed[:hook_words * 8] if len(hook_seed) > hook_words * 8 else hook_seed
