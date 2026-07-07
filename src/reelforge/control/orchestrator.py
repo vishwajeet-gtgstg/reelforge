@@ -361,7 +361,8 @@ class Orchestrator:
                     avatar_ref = self.avatar.run(
                         ctx, face, audio_uri,
                         duration_s=job.voiceover_duration_ms / 1000,
-                        niche=job.generate_prefs.niche)
+                        niche=job.generate_prefs.niche,
+                        gender=job.generate_prefs.avatar_gender)
                     job.avatar_ref = avatar_ref.model_dump(mode="json")
                 elif step == "broll":
                     broll_refs = self.broll.run(ctx, script.shot_prompts, script.target_duration_ms)

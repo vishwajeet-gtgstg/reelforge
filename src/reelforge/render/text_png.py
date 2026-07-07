@@ -13,6 +13,10 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 _FONT_CANDIDATES = [
+    # Devanagari (Hindi) capable fonts first — critical for Hinglish/Hindi captions
+    "/System/Library/Fonts/Supplemental/DevanagariSangamMN.ttc",
+    "/System/Library/Fonts/Supplemental/DevanagariMT.ttc",
+    "/Library/Fonts/MuktaMahee-Regular.ttf",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
     "/Library/Fonts/Arial.ttf",

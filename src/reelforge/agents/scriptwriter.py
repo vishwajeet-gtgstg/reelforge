@@ -55,9 +55,15 @@ class ScriptwriterAgent(Agent):
 
 
 def _llm_script(llm, niche, language, hook_seed, trend, tone, hook_words, target_ms) -> Script | None:
+    lang_instruction = (
+        "Write in HINGLISH (Hindi in Roman script — natural for Indian social media). "
+        "Example: 'Paison ke baare mein yeh baat koi nahi batata.'"
+    ) if language == "hi" else f"Write in {language}."
+
     try:
         d = llm.complete_json(
-            f"You write viral {tone} short-form scripts in {language}. Keep it punchy, curiosity-driven. "
+            f"You write viral {tone} short-form scripts. {lang_instruction} "
+            f"Keep it punchy, curiosity-driven. "
             f"CHANNEL DATA: best-performing hooks are under {hook_words} words; "
             f"best total duration is {target_ms//1000}s. "
             f"Return ONLY JSON.",
@@ -82,7 +88,16 @@ def _llm_script(llm, niche, language, hook_seed, trend, tone, hook_words, target
 
 
 def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, target_ms) -> Script:
-    if tone == "funny":
+    if language == "hi":
+        # Hinglish (Hindi written in Roman script — natural for Indian social media)
+        beats = [
+            f"{niche} ke baare mein yeh baat koi nahi batata.",
+            "Asli baat bahut simple hai — ek chhota sa example deti hoon.",
+            "Roz karo yeh ek cheez aur 30 din mein result khud dekho.",
+        ]
+        cta = "Aise aur tips ke liye follow karo."
+        hook = hook_seed[:hook_words * 8] if len(hook_seed) > hook_words * 8 else hook_seed
+    elif tone == "funny":
         beats = [
             f"Nobody told me this about {niche}, and it's hilarious.",
             "Here's what actually happens — and it's not what you think.",
@@ -106,7 +121,8 @@ def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, targe
             "It comes down to one simple principle — and a quick example.",
             "Do this consistently and the results compound faster than you'd expect.",
         ]
-    cta = "Follow for one tip like this every day."
+    if language != "hi":
+        cta = "Follow for one tip like this every day."
     shots = _visual_shots(niche, tone, beats)
     # Trim hook to learned word limit
     hook = hook_seed[:hook_words * 8] if len(hook_seed) > hook_words * 8 else hook_seed
