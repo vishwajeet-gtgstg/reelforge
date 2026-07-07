@@ -118,10 +118,9 @@ CosyVoice2 voiceover · LTX-Video filler · subject-locked Flux LoRA thumbnails 
 | **G5** cost dashboard (CLI) | ⬜ | lower priority |
 | **G6** curated audio + royalty-free music | ⬜ | |
 
-**Last updated:** G2 VERIFIED LIVE — real talking-head avatar. Flux schnell generates a
-face → ElevenLabs synthesizes Hindi VO → fal OmniHuman produces a lip-synced 9:16 talking
-video (832×1472, 3.9s, 1.07 MB). The full generation-from-scratch pipeline now works
-end-to-end with real hosted models. **72 tests green**, 1 skipped.
-All 7 G-phases done or verified except G3 (B-roll video-gen — needs wiring but fal adapter
-is ready). Next: G3 (real B-roll clips) or wire the avatar into the orchestrator's generate
-pipeline for a full automated ``reelforge generate run`` with real avatar.
+**Last updated:** Budget pipeline verified — SadTalker avatar ($0.07/reel, 19x cheaper than
+OmniHuman) + B-roll image cutaways at beat boundaries + tone parameter (motivational/funny/
+educational/shocking) + retention self-improvement (scriptwriter reads channel profile from
+YouTube retention data). Full automated generate: `reelforge generate run --niche X
+--language hi --tone motivational`. **72 tests green**, 1 skipped. ~$0.07/reel.
+YouTube publishing live; Instagram built but gated on Meta App Review.
