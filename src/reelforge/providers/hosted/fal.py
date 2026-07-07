@@ -54,7 +54,9 @@ class FalAdapter:
 
     def _subscribe_raw(self, endpoint: str, inputs: dict[str, Any],
                        max_wait: float = 300) -> dict[str, Any]:
-        """Raw HTTP queue lifecycle (for endpoints fal_client can't handle)."""
+        """Raw HTTP queue lifecycle (for endpoints fal_client can't handle).
+        Uses the response_url from the submit response for polling (correct for
+        multi-segment endpoints like kling-video/master/image-to-video)."""
         import time
         base = f"https://queue.fal.run/{endpoint}"
         headers = {"Authorization": f"Key {self.key}", "Content-Type": "application/json"}
@@ -62,23 +64,43 @@ class FalAdapter:
         r = httpx.post(base, json={"input": inputs}, headers=headers, timeout=30)
         if r.status_code >= 400:
             raise NonRetriableError(f"fal raw submit {r.status_code}: {r.text[:300]}")
-        request_id = r.json().get("request_id")
+        rdata = r.json()
+        request_id = rdata.get("request_id")
+        # Use the response_url from the submit response for polling (correct queue path).
+        response_url = rdata.get("response_url") or f"{base}/requests/{request_id}"
         log.info("fal.raw_submitted", endpoint=endpoint, request_id=request_id)
-        # Poll
+        # Poll status
         deadline = time.time() + max_wait
         while time.time() < deadline:
-            sr = httpx.get(f"{base}/requests/{request_id}/status", headers=headers, timeout=30)
+            sr = httpx.get(f"{response_url}/status", headers=headers, timeout=30)
             if sr.status_code >= 400:
                 raise NonRetriableError(f"fal raw status {sr.status_code}: {sr.text[:200]}")
-            status = sr.json().get("status", "")
+            try:
+                sd = sr.json()
+            except Exception:  # noqa: BLE001
+                time.sleep(5)
+                continue
+            status = sd.get("status", "")
             if status == "COMPLETED":
-                rr = httpx.get(f"{base}/requests/{request_id}", headers=headers, timeout=60)
-                if rr.status_code >= 400:
-                    raise NonRetriableError(f"fal raw result {rr.status_code}")
-                log.info("fal.raw_done", endpoint=endpoint, request_id=request_id)
-                return rr.json()
+                # The result may be in the status response itself, or need a separate fetch.
+                # Try the status response first (fal often includes result data on COMPLETED).
+                if isinstance(sd.get("data"), dict) or sd.get("video") or sd.get("images"):
+                    log.info("fal.raw_done_inline", endpoint=endpoint, request_id=request_id)
+                    return sd.get("data", sd)
+                # Otherwise fetch from response_url (try both queue + run base).
+                for url in [response_url, response_url.replace("queue.fal.run", "fal.run")]:
+                    try:
+                        rr = httpx.get(url, headers=headers, timeout=60)
+                        if rr.status_code < 400:
+                            log.info("fal.raw_done", endpoint=endpoint, request_id=request_id)
+                            return rr.json()
+                    except Exception:  # noqa: BLE001
+                        continue
+                # If both fail, return whatever the status response had.
+                log.warning("fal.raw_result_fallback", endpoint=endpoint)
+                return sd
             if status in ("FAILED", "ERROR"):
-                raise NonRetriableError(f"fal {endpoint} failed: {sr.text[:300]}")
+                raise NonRetriableError(f"fal {endpoint} failed: {sd}")
             time.sleep(5)
         raise NonRetriableError(f"fal {endpoint} timed out after {max_wait}s")
 
