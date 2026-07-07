@@ -130,6 +130,7 @@ class CostAccrued(BaseModel):
 class GeneratePrefs(BaseModel):
     niche: str = ""
     language: str = "hi"
+    tone: str = "engaging"             # engaging | funny | motivational | educational | shocking
     voice_id: str = ""                 # ElevenLabs voice id (empty = provider default)
     avatar_face_asset_id: str = ""     # consent="owner" channel face (G2)
     music_asset_id: str = ""           # optional royalty-free bed (G6)

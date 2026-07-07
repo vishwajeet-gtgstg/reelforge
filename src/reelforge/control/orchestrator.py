@@ -95,6 +95,7 @@ class CreateGenerateJobRequest(BaseModel):
     tenant_id: str = "self"
     channel_id: str = ""
     language: str = "hi"
+    tone: str = "engaging"  # engaging | funny | motivational | educational | shocking
     voice_id: str = ""
     duration_ms: int = 45_000
     target_platforms: list[str] | None = None
@@ -191,7 +192,7 @@ class Orchestrator:
             prefs=JobPrefs(dry_run=dry, auto_publish=req.auto_publish, privacy="private",
                            target_platforms=req.target_platforms or ["youtube", "instagram"]),
             generate_prefs=GeneratePrefs(
-                niche=req.niche, language=req.language, voice_id=req.voice_id,
+                niche=req.niche, language=req.language, tone=req.tone, voice_id=req.voice_id,
                 cost_ceiling_usd=ceiling, target_duration_ms=req.duration_ms,
                 target_platforms=req.target_platforms or ["youtube", "instagram"],
                 auto_publish=req.auto_publish,

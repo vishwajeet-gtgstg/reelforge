@@ -1,29 +1,28 @@
-"""B-roll agent: shot prompts -> generated B-roll video clips (3-6s, 9:16).
+"""B-roll agent: shot prompts → visual cutaway images (pattern interrupts).
 
-Calls VideoGenProvider.generate(prompt, duration_s) per shot. G0 uses DryRunVideoGen
-(placeholders). G3 wires Runway/fal/ltx. Capped to keep cost/latency bounded.
+Uses ImageGenProvider (Flux schnell, ~$0.003/image) to generate a static image per
+shot_prompt. These are overlaid as brief full-frame cutaways at beat boundaries in the
+composition step — the "pattern interrupt" that resets viewer attention every few seconds
+(the #2 retention driver after the hook). Much cheaper than video-gen ($0.01 vs $0.40+).
 """
 
 from __future__ import annotations
 
-from reelforge.agents.base import StepContext
-from reelforge.agents.base import Agent
+from reelforge.agents.base import Agent, StepContext
 
-_MAX_CLIPS = 4
+_MAX_IMAGES = 4
 
 
 class BrollAgent(Agent):
-    """Generate B-roll clips for each shot prompt."""
+    """Generate B-roll cutaway images for each shot prompt."""
 
     name = "broll"
     skills = [{"id": "generate-broll", "name": "Generate B-roll",
-               "description": "Short generated video clips per shot prompt."}]
+               "description": "Cutaway images per shot prompt (pattern interrupts)."}]
 
     def run(self, ctx: StepContext, shot_prompts: list[str], target_duration_ms: int = 45_000) -> list:
         from reelforge.providers.base import Capability
 
-        vgen = ctx.registry.get(Capability.VIDEO_GEN)
-        prompts = (shot_prompts or [])[:_MAX_CLIPS] or ["cinematic b-roll establishing shot"]
-        # even-split clip durations across the target
-        per = max(3.0, min(6.0, (target_duration_ms / 1000.0) / max(len(prompts), 1)))
-        return [vgen.generate(p, duration_s=per) for p in prompts]
+        img = ctx.registry.get(Capability.IMAGE_GEN)
+        prompts = (shot_prompts or [])[:_MAX_IMAGES] or ["cinematic establishing shot"]
+        return [img.generate(p) for p in prompts]

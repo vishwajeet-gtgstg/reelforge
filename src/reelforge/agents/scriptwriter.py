@@ -1,7 +1,11 @@
 """Scriptwriter agent: trend signals + channel profile -> a short-form Script.
 
-Uses the LLMProvider (complete_json) when available; falls back to a heuristic script
-built from the top rising hook (so the pipeline runs with DryRunLLM or no backend).
+Uses the LLMProvider (complete_json) when available; falls back to a heuristic script.
+G-RETENTION: reads the channel's learned ChannelProfile (target_durations_ms,
+avg_hook_len_ms — updated by the retention loop) and feeds them into the LLM prompt +
+heuristic so scripts improve based on where viewers actually stayed/dropped.
+
+Tone parameter (funny/educational/motivational/shocking) shapes the script style.
 """
 
 from __future__ import annotations
@@ -25,7 +29,7 @@ class ScriptwriterAgent(Agent):
 
     name = "scriptwriter"
     skills = [{"id": "write-script", "name": "Write Script",
-               "description": "Generate a short-form script from trends."}]
+               "description": "Generate a short-form script from trends + retention data."}]
 
     def run(self, ctx: StepContext, trend: TrendReport, prefs, profile: ChannelProfile) -> Script:
         from reelforge.providers.base import Capability
@@ -33,23 +37,33 @@ class ScriptwriterAgent(Agent):
         llm = ctx.registry.get(Capability.LLM)
         niche = trend.niche or getattr(prefs, "niche", "") or "your niche"
         language = getattr(prefs, "language", "en")
+        tone = getattr(prefs, "tone", "engaging")
         hook_seed = (trend.rising_hooks[0] if trend.rising_hooks else
                      f"The one thing about {niche} nobody tells you")
+
+        # Retention-learned guidance from the channel profile.
+        target_ms = (profile.target_durations_ms[1] if profile.target_durations_ms else 45000)
+        hook_ms = profile.avg_hook_len_ms or 2500
+        hook_words = max(4, int(hook_ms / 350))  # ~350ms/word spoken
+
         script = None
         if llm.meta.name != "dryrun":
-            script = _llm_script(llm, niche, language, hook_seed, trend)
+            script = _llm_script(llm, niche, language, hook_seed, trend, tone, hook_words, target_ms)
         if script is None:
-            script = _heuristic_script(niche, language, hook_seed, trend)
+            script = _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, target_ms)
         return script
 
 
-def _llm_script(llm, niche, language, hook_seed, trend: TrendReport) -> Script | None:
+def _llm_script(llm, niche, language, hook_seed, trend, tone, hook_words, target_ms) -> Script | None:
     try:
         d = llm.complete_json(
-            "You write viral short-form scripts. Keep it punchy, curiosity-driven, <=60s spoken. "
-            "Return ONLY JSON.",
-            f"Niche: {niche}\nLanguage: {language}\nSeed hook idea: {hook_seed}\n"
+            f"You write viral {tone} short-form scripts in {language}. Keep it punchy, curiosity-driven. "
+            f"CHANNEL DATA: best-performing hooks are under {hook_words} words; "
+            f"best total duration is {target_ms//1000}s. "
+            f"Return ONLY JSON.",
+            f"Niche: {niche}\nSeed hook idea: {hook_seed}\n"
             f"Trending formats: {', '.join(trend.trending_formats[:3])}\n"
+            f"Tone: {tone}\n"
             f'JSON: {{"hook":"...","beats":["..."],"cta":"...","shot_prompts":["..."],"hashtags":["..."]}}',
             json_schema=_SCHEMA,
         )
@@ -61,22 +75,43 @@ def _llm_script(llm, niche, language, hook_seed, trend: TrendReport) -> Script |
     hook = str(d.get("hook", hook_seed))[:140]
     cta = str(d.get("cta", "Follow for more."))[:120]
     shots = [str(s) for s in d.get("shot_prompts", [])][:len(beats)] or [f"b-roll: {b[:40]}" for b in beats]
-    tags = [str(t).lstrip("#").lower() for t in d.get("hashtags", [])][:8] or ["reels", "viral", niche.split()[0].lower()]
+    tags = [str(t).lstrip("#").lower() for t in d.get("hashtags", [])][:8] or ["reels", "viral"]
     full = hook + " " + " ".join(beats) + " " + cta
     return Script(title=hook[:60], language=language, niche=niche, hook=hook, body_sections=beats,
-                  cta=cta, full_text=full, target_duration_ms=45_000, shot_prompts=shots, hashtags=tags)
+                  cta=cta, full_text=full, target_duration_ms=target_ms, shot_prompts=shots, hashtags=tags)
 
 
-def _heuristic_script(niche, language, hook_seed, trend: TrendReport) -> Script:
-    beats = [
-        f"Here's the part most people miss about {niche}.",
-        "It comes down to one simple principle — and a quick example.",
-        "Do this consistently and the results compound faster than you'd expect.",
-    ]
+def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, target_ms) -> Script:
+    if tone == "funny":
+        beats = [
+            f"Nobody told me this about {niche}, and it's hilarious.",
+            "Here's what actually happens — and it's not what you think.",
+            "Save this before it gets taken down.",
+        ]
+    elif tone == "motivational":
+        beats = [
+            f"This one principle changed how I approach {niche}.",
+            "It's simple, but almost nobody does it consistently.",
+            "Start today, and in 30 days you'll see the difference.",
+        ]
+    elif tone == "educational":
+        beats = [
+            f"Here's what most people get wrong about {niche}.",
+            "The truth is simpler than you'd expect — and here's the proof.",
+            "Apply this and you'll avoid the #1 mistake everyone makes.",
+        ]
+    else:
+        beats = [
+            f"Here's the part most people miss about {niche}.",
+            "It comes down to one simple principle — and a quick example.",
+            "Do this consistently and the results compound faster than you'd expect.",
+        ]
     cta = "Follow for one tip like this every day."
     shots = [f"b-roll: {niche} concept visual", "b-roll: before/after contrast", "b-roll: result payoff"]
     tags = ["reels", "viral", niche.split()[0].lower() if niche else "shorts"]
-    full = f"{hook_seed} " + " ".join(beats) + " " + cta
-    return Script(title=hook_seed[:60], language=language, niche=niche, hook=hook_seed,
-                  body_sections=beats, cta=cta, full_text=full, target_duration_ms=45_000,
+    # Trim hook to learned word limit
+    hook = hook_seed[:hook_words * 8] if len(hook_seed) > hook_words * 8 else hook_seed
+    full = f"{hook} " + " ".join(beats) + " " + cta
+    return Script(title=hook[:60], language=language, niche=niche, hook=hook,
+                  body_sections=beats, cta=cta, full_text=full, target_duration_ms=target_ms,
                   shot_prompts=shots, hashtags=tags)

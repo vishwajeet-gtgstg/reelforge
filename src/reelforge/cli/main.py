@@ -116,6 +116,8 @@ def generate_run(
     niche: str = typer.Option(..., "--niche", "-n", help="Content niche, e.g. 'personal finance'."),
     duration_ms: int = typer.Option(45_000, "--duration-ms"),
     language: str = typer.Option("hi", "--language", "-l"),
+    tone: str = typer.Option("engaging", "--tone", "-t",
+                             help="engaging|funny|motivational|educational|shocking"),
     voice_id: str = typer.Option("", "--voice-id", help="ElevenLabs voice id (G1)."),
     dry_run: bool | None = typer.Option(None, "--dry-run/--no-dry-run"),
     auto_publish: bool = typer.Option(False, "--auto-publish"),
@@ -133,7 +135,7 @@ def generate_run(
         channel = chs[0].channel_id if chs else ""
     req = CreateGenerateJobRequest(
         niche=niche, tenant_id=tenant, channel_id=channel, language=language,
-        voice_id=voice_id, duration_ms=duration_ms,
+        tone=tone, voice_id=voice_id, duration_ms=duration_ms,
         target_platforms=[p.strip() for p in platforms.split(",") if p.strip()],
         dry_run=dry_run, auto_publish=auto_publish, cost_ceiling_usd=cost_ceiling,
     )

@@ -31,11 +31,19 @@ class GenerationCompositionAgent(Agent):
         from reelforge.render import measure_lufs, render_reel
 
         dur = script.target_duration_ms or 45_000
-        broll = [Broll(in_ms=0, out_ms=min(1500, dur), source="gen",
-                       uri=getattr(r, "uri", "") or r.asset_id) for r in (broll_refs or [])[:1]]
+        # B-roll: interleave as brief cutaway overlays at beat boundaries (pattern interrupts).
+        # Each beat gets a ~0.8s full-frame image flash at its start.
+        n_beats = max(1, len(script.body_sections))
+        beat_dur = dur / n_beats
+        broll_entries = []
+        for i, ref in enumerate((broll_refs or [])[:n_beats]):
+            in_ms = int(i * beat_dur)
+            broll_entries.append(Broll(in_ms=in_ms, out_ms=min(in_ms + 800, dur),
+                                       source="gen", uri=getattr(ref, "uri", "") or ref.asset_id))
+
         manifest = ReelManifest(
             source_job_id=ctx.job_id, sha256="dryrun", duration_ms=dur, fps=REEL_FPS,
-            width=REEL_W, height=REEL_H, lufs=LUFS_TARGET, captions=captions, broll=broll,
+            width=REEL_W, height=REEL_H, lufs=LUFS_TARGET, captions=captions, broll=broll_entries,
             hook={"text": script.hook, "ms_range": [0, min(2500, dur)], "kind": "question"},
             cta={"text": script.cta, "ms_range": [max(0, dur - 2500), dur], "link_in_bio": False},
             reframes=[{"ms_range": [0, dur], "crop_x": 0.5, "crop_y": 0.45, "scale": 1.0}],
