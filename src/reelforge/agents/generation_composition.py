@@ -7,13 +7,17 @@ base so G0 still emits a REAL captioned mp4 (no spend). Real avatar/B-roll/music
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
 from reelforge.agents.base import Agent, StepContext
+from reelforge.core.logging import get_logger
 from reelforge.core.types import Broll, Caption, ReelManifest, Script
+
+log = get_logger("reelforge.agents.gen_compose")
 
 REEL_W, REEL_H, REEL_FPS = 1080, 1920, 30
 LUFS_TARGET = -14.0
@@ -199,37 +203,44 @@ class GenerationCompositionAgent(Agent):
         """Concatenate multiple scene video clips into one continuous 9:16 video."""
         if not shutil.which("ffmpeg") or not scene_clips:
             return None
-        import tempfile
-        # Write a concat list file
-        tmpdir = Path(tempfile.mkdtemp(prefix="rf_concat_"))
-        list_file = tmpdir / "concat.txt"
+        tmpdir = tempfile.mkdtemp(prefix="rf_concat_")
         lines = []
-        for clip in scene_clips:
+        for i, clip in enumerate(scene_clips):
             p = ctx.assets.get_local(clip.asset_id, ctx.tenant_id)
-            # Re-encode each clip to a uniform format first (same codec/resolution)
-            uniform = tmpdir / f"scene_{len(lines)}.mp4"
+            uniform = os.path.join(tmpdir, f"scene_{i}.mp4")
             try:
                 subprocess.run(
                     ["ffmpeg", "-y", "-loglevel", "error", "-i", str(p),
                      "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=increase,"
                             f"crop={REEL_W}:{REEL_H}",
                      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24",
-                     "-an", str(uniform)],
+                     "-an", uniform],
                     check=True, timeout=120)
-                lines.append(f"file '{uniform.absolute()}'")
-            except Exception:  # noqa: BLE001
+                lines.append(f"file '{uniform}'")
+                log.info("concat.scene_encoded", index=i, path=uniform)
+            except Exception as e:  # noqa: BLE001
+                log.warning("concat.scene_failed", index=i, error=str(e))
                 continue
-        list_file.write_text("\n".join(lines))
-        out = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
-        out.close()
+        if not lines:
+            log.warning("concat.no_clips_encoded")
+            return None
+        list_file = os.path.join(tmpdir, "concat.txt")
+        with open(list_file, "w") as f:
+            f.write("\n".join(lines))
+        out_file = os.path.join(tmpdir, "concat_output.mp4")
         try:
             subprocess.run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
-                 "-i", str(list_file), "-c", "copy", out.name],
+                 "-i", list_file, "-c", "copy", out_file],
                 check=True, timeout=120)
-            log.info("compose.concat_done", clips=len(lines), out=out.name)
-            return out.name
-        except Exception:  # noqa: BLE001
+            if os.path.exists(out_file) and os.path.getsize(out_file) > 1000:
+                log.info("compose.concat_done", clips=len(lines), out=out_file)
+                return out_file
+            log.warning("concat.output_too_small", size=os.path.getsize(out_file) if os.path.exists(out_file) else 0)
+            return None
+        except Exception as e:  # noqa: BLE001
+            log.warning("concat.ffmpeg_failed", error=str(e))
+            return None
             return None
 
     def _visual_base(self, ctx: StepContext, avatar_ref, duration_ms: int,
