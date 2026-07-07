@@ -93,25 +93,19 @@ def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, targe
                       character_name="") -> Script:
     # Animated character mode — MULTI-SCENE story with multiple characters + strong motion
     if character_name and language == "hi":
-        _DEFAULT_CHAR = ("photorealistic character, realistic, expressive face, cinematic lighting, 8k photography")
+        _DEFAULT_CHAR = "photorealistic character, realistic, expressive face, cinematic lighting, 8k photography"
         _CHAR_TEMPLATES = {
-            "hulk": ("photorealistic Incredible Hulk, cinematic movie-quality CGI, realistic skin texture, "
-                     "muscular green character, dramatic lighting, 8k photography"),
-            "doraemon": ("photorealistic Doraemon robot cat character, movie CGI quality, realistic blue fur, "
-                         "expressive face, professional lighting"),
-            "samosa": ("photorealistic talking samosa, real crispy golden samosa with cute expressive eyes, "
-                       "food photography quality, warm lighting"),
-            "plant": ("photorealistic potted plant with a face, real green plant with expressive eyes, "
-                      "natural daylight, macro photography"),
-            "banana": ("photorealistic talking banana character with a face, bright yellow, expressive eyes, "
-                       "kitchen counter, studio lighting"),
-            "robot": ("photorealistic friendly robot character, sleek white and blue design, expressive LED eyes, "
-                      "modern setting, cinematic lighting"),
+            "hulk": "photorealistic Incredible Hulk, cinematic movie-quality CGI, realistic skin texture, muscular green character, dramatic lighting, 8k photography",
+            "doraemon": "photorealistic Doraemon robot cat character, movie CGI quality, realistic blue fur, expressive face, professional lighting",
+            "samosa": "photorealistic talking samosa, real crispy golden samosa with cute expressive eyes, food photography quality, warm lighting",
+            "plant": "photorealistic potted plant with a face, real green plant with expressive eyes, natural daylight, macro photography",
+            "banana": "photorealistic talking banana character with a face, bright yellow, expressive eyes, kitchen counter, studio lighting",
+            "robot": "photorealistic friendly robot character, sleek white and blue design, expressive LED eyes, modern setting, cinematic lighting",
         }
         char_prompt = _CHAR_TEMPLATES.get(character_name.lower(),
-            (f"photorealistic {character_name} character, realistic, expressive face, cinematic lighting, 8k",))[0]
-        doraemon_prompt = _CHAR_TEMPLATES.get("doraemon", (_DEFAULT_CHAR,))[0]
-        samosa_prompt = _CHAR_TEMPLATES.get("samosa", (_DEFAULT_CHAR,))[0]
+            f"photorealistic {character_name} character, realistic, expressive face, cinematic lighting, 8k")
+        doraemon_prompt = _CHAR_TEMPLATES.get("doraemon", _DEFAULT_CHAR)
+        samosa_prompt = _CHAR_TEMPLATES.get("samosa", _DEFAULT_CHAR)
 
         # Multi-scene: 3 scenes (fast, ~10s total), multiple characters
         scenes = [
