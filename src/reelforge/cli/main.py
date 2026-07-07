@@ -119,6 +119,9 @@ def generate_run(
     tone: str = typer.Option("engaging", "--tone", "-t",
                              help="engaging|funny|motivational|educational|shocking"),
     voice_id: str = typer.Option("", "--voice-id", help="ElevenLabs voice id (G1)."),
+    character: str = typer.Option("", "--character", "-c",
+                                  help="Animated character: 'hulk'/'doraemon'/'samosa'/'plant' or custom name. "
+                                       "Generates a character-driven reel with animation (not talking-head)."),
     dry_run: bool | None = typer.Option(None, "--dry-run/--no-dry-run"),
     auto_publish: bool = typer.Option(False, "--auto-publish"),
     cost_ceiling: float = typer.Option(3.0, "--cost-ceiling", help="Max USD to spend on hosted APIs."),
@@ -126,7 +129,11 @@ def generate_run(
     channel: str = typer.Option("", "--channel"),
     tenant: str = typer.Option("self", "--tenant"),
 ) -> None:
-    """Generate a reel from scratch: trend -> script -> voice -> avatar -> reel."""
+    """Generate a reel from scratch: trend -> script -> voice -> avatar -> reel.
+
+    Use --character hulk for animated character reels (Hulk/Doraemon/talking samosa etc.)
+    with story + movement instead of talking-head lip-sync.
+    """
     from reelforge.control.orchestrator import CreateGenerateJobRequest, Orchestrator
 
     orch = Orchestrator()
@@ -136,6 +143,7 @@ def generate_run(
     req = CreateGenerateJobRequest(
         niche=niche, tenant_id=tenant, channel_id=channel, language=language,
         tone=tone, voice_id=voice_id, duration_ms=duration_ms,
+        character_name=character,
         target_platforms=[p.strip() for p in platforms.split(",") if p.strip()],
         dry_run=dry_run, auto_publish=auto_publish, cost_ceiling_usd=cost_ceiling,
     )

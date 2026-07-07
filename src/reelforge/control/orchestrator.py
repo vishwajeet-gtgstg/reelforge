@@ -98,6 +98,7 @@ class CreateGenerateJobRequest(BaseModel):
     tone: str = "engaging"  # engaging | funny | motivational | educational | shocking
     voice_id: str = ""
     duration_ms: int = 45_000
+    character_name: str = ""  # animated character mode: "hulk" / "doraemon" / "samosa" / custom
     target_platforms: list[str] | None = None
     dry_run: bool | None = None
     auto_publish: bool = False
@@ -196,6 +197,8 @@ class Orchestrator:
                 cost_ceiling_usd=ceiling, target_duration_ms=req.duration_ms,
                 target_platforms=req.target_platforms or ["youtube", "instagram"],
                 auto_publish=req.auto_publish,
+                character_name=req.character_name,
+                avatar_mode="animated_character" if req.character_name else "talking_head",
             ),
         )
         job.state = JobState.VALIDATING
@@ -355,14 +358,33 @@ class Orchestrator:
                     job.voiceover_ref = voiceover.model_dump(mode="json")
                     job.voiceover_duration_ms = script.target_duration_ms
                 elif step == "avatar":
-                    face = job.generate_prefs.avatar_face_asset_id or ""
-                    audio_uri = (voiceover.uri if voiceover and voiceover.uri
-                                 else f"asset://{voiceover.asset_id}" if voiceover else "")
-                    avatar_ref = self.avatar.run(
-                        ctx, face, audio_uri,
-                        duration_s=job.voiceover_duration_ms / 1000,
-                        niche=job.generate_prefs.niche,
-                        gender=job.generate_prefs.avatar_gender)
+                    if job.generate_prefs.avatar_mode == "animated_character":
+                        # Animated character: Flux generates character → LTX animates (image-to-video).
+                        # Uses the CharacterLtxAvatar provider directly (not OmniHuman).
+                        import os
+                        char_prompt = (script.get("character_prompt") if isinstance(script, dict)
+                                       else getattr(script, "character_prompt", "")) or "cute character"
+                        scene_prompt = (script.get("scene_prompt") if isinstance(script, dict)
+                                        else getattr(script, "scene_prompt", "")) or "character speaking"
+                        if os.environ.get("FAL_KEY"):
+                            from reelforge.providers.gen.avatar_character_ltx import CharacterLtxAvatar
+                            char_provider = CharacterLtxAvatar(tenant_id=job.tenant_id)
+                            avatar_ref = char_provider.generate(
+                                char_prompt, scene_prompt,
+                                duration_s=job.voiceover_duration_ms / 1000)
+                        else:
+                            from reelforge.providers.dryrun import DryRunAvatar
+                            avatar_ref = DryRunAvatar(tenant_id=job.tenant_id).generate(
+                                char_prompt, scene_prompt)
+                    else:
+                        face = job.generate_prefs.avatar_face_asset_id or ""
+                        audio_uri = (voiceover.uri if voiceover and voiceover.uri
+                                     else f"asset://{voiceover.asset_id}" if voiceover else "")
+                        avatar_ref = self.avatar.run(
+                            ctx, face, audio_uri,
+                            duration_s=job.voiceover_duration_ms / 1000,
+                            niche=job.generate_prefs.niche,
+                            gender=job.generate_prefs.avatar_gender)
                     job.avatar_ref = avatar_ref.model_dump(mode="json")
                 elif step == "broll":
                     broll_refs = self.broll.run(ctx, script.shot_prompts, script.target_duration_ms)

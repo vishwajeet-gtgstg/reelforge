@@ -38,6 +38,7 @@ class ScriptwriterAgent(Agent):
         niche = trend.niche or getattr(prefs, "niche", "") or "your niche"
         language = getattr(prefs, "language", "en")
         tone = getattr(prefs, "tone", "engaging")
+        character_name = getattr(prefs, "character_name", "")
         hook_seed = (trend.rising_hooks[0] if trend.rising_hooks else
                      f"The one thing about {niche} nobody tells you")
 
@@ -50,7 +51,8 @@ class ScriptwriterAgent(Agent):
         if llm.meta.name != "dryrun":
             script = _llm_script(llm, niche, language, hook_seed, trend, tone, hook_words, target_ms)
         if script is None:
-            script = _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, target_ms)
+            script = _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, target_ms,
+                                        character_name=character_name)
         return script
 
 
@@ -87,16 +89,93 @@ def _llm_script(llm, niche, language, hook_seed, trend, tone, hook_words, target
                   cta=cta, full_text=full, target_duration_ms=target_ms, shot_prompts=shots, hashtags=tags)
 
 
-def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, target_ms) -> Script:
-    if language == "hi":
-        # Hinglish (Hindi written in Roman script — natural for Indian social media)
+def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, target_ms,
+                      character_name="") -> Script:
+    # Animated character mode — story-driven Hinglish with the character doing things
+    if character_name and language == "hi":
+        _CHAR_TEMPLATES = {
+            "hulk": ("3D render of Incredible Hulk character in modern Indian setting, expressive face, vibrant",
+                     "Hulk character picking things up, looking confused, comedy physical comedy, animated"),
+            "doraemon": ("3D render of Doraemon character with expressive face, blue robot cat, social media style",
+                         "Doraemon pulling gadget from pocket, excited movement, comedy animation"),
+            "samosa": ("anthropomorphic samosa character with cute eyes and mouth, talking pose, vibrant colors",
+                       "talking samosa character speaking with hand gestures, animated comedy"),
+            "plant": ("anthropomorphic potted plant character with face, cute expression, green leaves",
+                      "plant character swaying, talking, expressive face animation"),
+        }
+        char_prompt, scene_prompt = _CHAR_TEMPLATES.get(character_name.lower(), (
+            f"3D render of {character_name} character, expressive face, social media style, vibrant colors",
+            f"{character_name} character moving, speaking, comedy animation, expressive",
+        ))
+        hook = f"{character_name.title()} ne yeh kiya aur sab ho gaye paagal!"
         beats = [
-            f"{niche} ke baare mein yeh baat koi nahi batata.",
-            "Asli baat bahut simple hai — ek chhota sa example deti hoon.",
-            "Roz karo yeh ek cheez aur 30 din mein result khud dekho.",
+            f"Dekho kya hua — {character_name.title()} ko ek problem aati hai, aur woh gussa ho jata hai.",
+            "Phir ek idea aata hai dimaag mein — aur sab kuch change ho jata hai, twist!",
+            "End mein result itna funny hai, tum roFL karoge — save kar lo yeh reel.",
         ]
-        cta = "Aise aur tips ke liye follow karo."
-        hook = hook_seed[:hook_words * 8] if len(hook_seed) > hook_words * 8 else hook_seed
+        cta = "Aise aur reels ke liye follow karo!"
+        shots = _visual_shots(niche, tone, beats)
+        full = f"{hook} " + " ".join(beats) + " " + cta
+        return Script(
+            title=hook[:60], language=language, niche=niche, hook=hook, body_sections=beats,
+            cta=cta, full_text=full, target_duration_ms=target_ms, shot_prompts=shots,
+            hashtags=["reels", "viral", character_name.lower(), "comedy"],
+            character_prompt=char_prompt, scene_prompt=scene_prompt,
+        )
+    if character_name:  # English character mode
+        hook = f"{character_name.title()} did THIS and everyone lost it!"
+        beats = [
+            f"{character_name.title()} faces a problem and reacts in the most unexpected way.",
+            "Then something happens that changes everything — pure comedy.",
+            "The ending is so good you'll want to save this and share it.",
+        ]
+        cta = "Follow for more character reels like this!"
+        char_prompt = f"3D render of {character_name} character, expressive face, social media style"
+        scene_prompt = f"{character_name} character moving and acting, comedy animation"
+        full = f"{hook} " + " ".join(beats) + " " + cta
+        return Script(
+            title=hook[:60], language=language, niche=niche, hook=hook, body_sections=beats,
+            cta=cta, full_text=full, target_duration_ms=target_ms,
+            hashtags=["reels", "viral", character_name.lower()],
+            character_prompt=char_prompt, scene_prompt=scene_prompt,
+        )
+    if language == "hi":
+        # Hinglish — natural Indian creator tone. Not generic AI; specific, relatable, punchy.
+        hooks_by_niche = {
+            "finance": "Bhai, ₹500 mein mahina guzaarna hai? Ek trick hai mere paas...",
+            "tech": "Yeh tech hack itna simple hai, tum gussa loge ki pehle kyun nahi pata tha.",
+            "fitness": "30 din mein body transform karna hai? Sirf yeh ek cheez karo.",
+            "food": "10 minute mein restaurant-style khana banana seekho, sach mein.",
+        }
+        n = niche.lower()
+        hook = hooks_by_niche.get(n) or hooks_by_niche.get(
+            next((k for k in hooks_by_niche if k in n), "finance"),
+            "Bhai yeh ek cheez hai jo life badal degi, dhyan se sunna."
+        )
+        beats_by_tone = {
+            "engaging": [
+                "Dekho, sab log yeh galat karte hain — aur isse unka nuksaan hota hai.",
+                "Asli trick yeh hai: simple lagta hai par 90% log ignore karte hain.",
+                "Aaj se hi shuru karo, ek week mein farq khutub dikhega.",
+            ],
+            "funny": [
+                "Pehle maine bhi yeh kiya aur meri halat dekh ke log haste the.",
+                "Phir ek banda bola — 'bhai, galat kar raha hai tu!' aur life change ho gayi.",
+                "Ab sab mera puchte hain 'kaise kiya?' — main bolta hoon, save kar lo yeh reel.",
+            ],
+            "motivational": [
+                "Sun, abhi tum jahan ho wahan se aage jana hai. Aur yeh cheez tumhe wahan le jayegi.",
+                "Log kehte hain 'time nahi hai' — time hai boss, bas priority nahi hai.",
+                "Roz 5 minute do isko. Ek mahine baad khud bolna mujhe thank you.",
+            ],
+            "educational": [
+                "Yeh fact sunke tumhara dimaag hil jayega — aur yeh 100% proven hai.",
+                "Science kaise kaam karta hai isme, simple language mein samjhaata hoon.",
+                "Agar yeh reel useful laga toh share karo — kisi ke kaam aayega.",
+            ],
+        }
+        beats = beats_by_tone.get(tone, beats_by_tone["engaging"])
+        cta = "Aise aur reels ke liye follow kar lo, promise worth it hoga."
     elif tone == "funny":
         beats = [
             f"Nobody told me this about {niche}, and it's hilarious.",

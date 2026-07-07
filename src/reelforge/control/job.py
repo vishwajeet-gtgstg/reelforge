@@ -133,6 +133,8 @@ class GeneratePrefs(BaseModel):
     tone: str = "engaging"             # engaging | funny | motivational | educational | shocking
     voice_id: str = ""                 # ElevenLabs voice id (empty = provider default)
     avatar_gender: str = "male"        # male | female — face + voice must match
+    avatar_mode: str = "talking_head"  # talking_head | animated_character
+    character_name: str = ""           # for animated mode: "hulk" | "doraemon" | "samosa" | custom
     avatar_face_asset_id: str = ""     # consent="owner" channel face (G2)
     music_asset_id: str = ""           # optional royalty-free bed (G6)
     cost_ceiling_usd: float = 3.0

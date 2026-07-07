@@ -73,6 +73,7 @@ def _register_real() -> None:
         "reelforge.providers.gen.tts_elevenlabs",
         "reelforge.providers.gen.avatar_fal_omnihuman",
         "reelforge.providers.gen.avatar_sadtalker",
+        "reelforge.providers.gen.avatar_character_ltx",
         "reelforge.providers.gen.image_gen_fal_flux",
     ):
         try:

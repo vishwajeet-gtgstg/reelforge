@@ -13,23 +13,33 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 _FONT_CANDIDATES = [
-    # Devanagari (Hindi) capable fonts first — critical for Hinglish/Hindi captions
-    "/System/Library/Fonts/Supplemental/DevanagariSangamMN.ttc",
-    "/System/Library/Fonts/Supplemental/DevanagariMT.ttc",
-    "/Library/Fonts/MuktaMahee-Regular.ttf",
+    # Latin fonts first (Hinglish = Roman script; Arial Bold handles it perfectly).
+    # Devanagari fonts cause DISTORTED text when applied to Latin/Hinglish characters.
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
     "/Library/Fonts/Arial.ttf",
     "/System/Library/Fonts/Helvetica.ttc",
 ]
+
+# Devanagari fonts (only used when text contains Devanagari Unicode: हिन्दी)
+_DEVANAGARI_FONTS = [
+    "/System/Library/Fonts/Supplemental/DevanagariMT.ttc",
+    "/System/Library/Fonts/Supplemental/DevanagariSangamMN.ttc",
+]
 _STROKE = (0, 0, 0)  # black outline for readability over any background
 
 
-def find_font() -> str:
+def find_font(text: str = "") -> str:
+    """Pick a font. Uses Devanagari font ONLY when text contains Hindi script (हिन्दी);
+    otherwise Arial Bold (handles Latin/Hinglish perfectly — Devanagari fonts distort Latin)."""
+    if text and any("ऀ" <= c <= "ॿ" for c in text):
+        for c in _DEVANAGARI_FONTS:
+            if Path(c).exists():
+                return c
     for c in _FONT_CANDIDATES:
         if Path(c).exists():
             return c
-    return ""  # Pillow falls back to the default bitmap font
+    return ""
 
 
 def _font(font_path: str, fontsize: int):

@@ -282,4 +282,7 @@ class Script(BaseModel):
     target_duration_ms: int = 45_000
     shot_prompts: list[str] = Field(default_factory=list)  # B-roll prompts per beat
     hashtags: list[str] = Field(default_factory=list)
+    # Animated character mode (avatar_mode="animated_character"):
+    character_prompt: str = ""   # Flux prompt for the character image
+    scene_prompt: str = ""       # LTX motion prompt (how the character moves)
 
