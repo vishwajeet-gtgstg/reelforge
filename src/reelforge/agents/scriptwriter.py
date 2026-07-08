@@ -107,25 +107,27 @@ def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, targe
         doraemon_prompt = _CHAR_TEMPLATES.get("doraemon", _DEFAULT_CHAR)
         samosa_prompt = _CHAR_TEMPLATES.get("samosa", _DEFAULT_CHAR)
 
-        # Multi-scene: 3 scenes (fast, ~10s total), multiple characters
+        # Multi-scene: 3 scenes. Each scene's IMAGE PROMPT must match its DIALOGUE.
+        # If dialogue says "computer pe kaam" → image shows people at computers.
+        # If dialogue says "gadget" → image shows a gadget. Visual = story.
         scenes = [
             {
-                "character_prompt": char_prompt,
-                "motion_prompt": f"{character_name.title()} walking into frame confidently, looking around with curiosity, then stopping with a surprised expression, dynamic full body movement",
+                "character_prompt": f"{char_prompt}, standing in a modern office with desks and computers visible in background, employees working at their desks, office environment, daylight through windows",
+                "motion_prompt": f"{character_name.title()} entering through an office door, looking around at the busy office with a confused surprised expression, walking forward slowly, dynamic entrance with full body visible",
                 "dialogue": f"{character_name.title()} aaj office aaya aur dekha — sab computer pe kaam kar rahe hain!",
-                "duration_s": 4.0,
+                "duration_s": 5.0,
             },
             {
-                "character_prompt": char_prompt if character_name.lower() == "doraemon" else doraemon_prompt,
-                "motion_prompt": "Doraemon appearing excitedly, raising both arms, showing something with big gestures, energetic bouncy movement",
+                "character_prompt": f"{doraemon_prompt}, in the same modern office setting, pulling a small glowing gadget from a pocket, excited expression, holding the gadget up to show",
+                "motion_prompt": "Doraemon walking into frame from the side, reaching into pocket, pulling out a small glowing object, holding it up proudly with both hands, energetic bouncy confident movement",
                 "dialogue": "Ruko ruko! Iske liye ek special gadget hai mere 4D pocket mein!",
-                "duration_s": 4.0,
+                "duration_s": 5.0,
             },
             {
-                "character_prompt": char_prompt,
-                "motion_prompt": f"{character_name.title()} laughing heartily, giving a big thumbs up to camera, warm happy ending, natural joyful movement",
+                "character_prompt": f"{char_prompt}, back in the same office, standing with a big happy grin, giving a thumbs up gesture toward the camera, warm office lighting",
+                "motion_prompt": f"{character_name.title()} standing center frame, breaking into a big laugh, then raising hand with thumbs up gesture directly to camera, happy warm ending movement, natural and smooth",
                 "dialogue": "Aise comedy reels ke liye follow kar lo, promise maza aayega!",
-                "duration_s": 4.0,
+                "duration_s": 5.0,
             },
         ]
 

@@ -695,46 +695,61 @@ def _scene_captions(dialogue: str, offset_ms: int) -> list:
 
 
 def _mux_scene_audio(ctx, video_ref, vo_ref, tenant_id: str):
-    """Mux a scene's voiceover audio onto its video clip (sync audio to visual)."""
+    """Mux a scene's voiceover onto its video clip. Audio plays fully (no cutoff).
+    If VO > video: loop the last frame of video to match audio (freeze-frame extension).
+    If VO < video: pad audio with silence to match video."""
     import subprocess
     import tempfile
-    from pathlib import Path
 
     video_path = str(ctx.assets.get_local(video_ref.asset_id, tenant_id))
     vo_path = str(ctx.assets.get_local(vo_ref.asset_id, tenant_id))
 
-    # Check if video already has audio
-    try:
-        out = subprocess.check_output(
-            ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
-             "stream=codec_type", "-of", "csv=p=0", video_path],
-            stderr=subprocess.DEVNULL, timeout=15)
-        if b"audio" in out:
-            # Replace audio with the scene VO (not the video-gen's audio)
-            pass
-    except Exception:  # noqa: BLE001
-        pass
+    # Probe durations
+    def _dur(path):
+        try:
+            return float(subprocess.check_output(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                 "-of", "csv=p=0", path], timeout=10).decode().strip())
+        except Exception:
+            return 0.0
+    v_dur = _dur(video_path)
+    a_dur = _dur(vo_path)
 
     tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
     tmp.close()
     try:
-        # DON'T use -shortest: pad VO with silence to match video length so the
-        # full video plays (Wan clips are ~3.4s; VO may be shorter).
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error",
-             "-i", video_path, "-i", vo_path,
-             "-filter_complex",
-             # Pad audio with silence to match video duration, then loudnorm
-             "[1:a]apad,atrim=0:10,loudnorm=I=-14:TP=-1:LRA=11[a]",
-             "-map", "0:v", "-map", "[a]",
-             "-c:v", "libx264", "-pix_fmt", "yuv420p",
-             "-c:a", "aac", "-b:a", "128k",
-             "-shortest", tmp.name],
-            check=True, timeout=120)
+        if a_dur > v_dur and v_dur > 0.5:
+            # VO is LONGER than video → extend video by freezing last frame
+            # Split: original video + frozen last frame for the extra duration
+            extra = a_dur - v_dur + 0.3  # small buffer
+            ext_path = tmp.name + "_ext.mp4"
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error",
+                 "-i", video_path, "-i", vo_path,
+                 "-filter_complex",
+                 f"[0:v]tpad=stop_mode=clone:stop_duration={extra}[vpad];"
+                 f"[1:a]loudnorm=I=-14:TP=-1:LRA=11[a]",
+                 "-map", "[vpad]", "-map", "[a]",
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24",
+                 "-c:a", "aac", "-b:a", "128k",
+                 "-shortest", tmp.name],
+                check=True, timeout=120)
+        else:
+            # VO is shorter or equal → pad audio with silence to match video
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error",
+                 "-i", video_path, "-i", vo_path,
+                 "-filter_complex",
+                 "[1:a]apad,loudnorm=I=-14:TP=-1:LRA=11[a]",
+                 "-map", "0:v", "-map", "[a]",
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24",
+                 "-c:a", "aac", "-b:a", "128k",
+                 "-shortest", tmp.name],
+                check=True, timeout=120)
         return ctx.assets.put(tmp.name, tenant_id=tenant_id, kind="video", mime="video/mp4",
                               original_name=f"scene_synced.mp4", move=True)
     except Exception:  # noqa: BLE001
-        return video_ref  # fallback: return original (silent)
+        return video_ref
 
 
 def _state_for(step: str) -> str:

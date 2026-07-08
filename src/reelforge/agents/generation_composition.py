@@ -204,56 +204,108 @@ class GenerationCompositionAgent(Agent):
             return video_path  # fall back to the video as-is
 
     def _concat_scenes(self, ctx: StepContext, scene_clips: list) -> str | None:
-        """Concatenate multiple scene video clips into one continuous 9:16 video."""
+        """Concatenate scene clips with smooth crossfade transitions between them."""
         if not shutil.which("ffmpeg") or not scene_clips:
             return None
         tmpdir = tempfile.mkdtemp(prefix="rf_concat_")
-        lines = []
+        # Step 1: Normalize each clip to 1080x1920 24fps with audio preserved
+        normalized = []
         for i, clip in enumerate(scene_clips):
             p = ctx.assets.get_local(clip.asset_id, ctx.tenant_id)
-            uniform = os.path.join(tmpdir, f"scene_{i}.mp4")
+            out = os.path.join(tmpdir, f"norm_{i}.mp4")
             try:
                 subprocess.run(
                     ["ffmpeg", "-y", "-loglevel", "error", "-i", str(p),
                      "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=increase,"
                             f"crop={REEL_W}:{REEL_H}",
                      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24",
-                     "-c:a", "aac", "-b:a", "128k",  # PRESERVE audio (was -an = strip!)
-                     uniform],
+                     "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+                     out],
                     check=True, timeout=120)
-                lines.append(f"file '{uniform}'")
-                log.info("concat.scene_encoded", index=i, path=uniform)
+                normalized.append(out)
+                log.info("concat.scene_normalized", index=i)
             except Exception as e:  # noqa: BLE001
                 log.warning("concat.scene_failed", index=i, error=str(e))
                 continue
-        if not lines:
-            log.warning("concat.no_clips_encoded")
-            return None
-        list_file = os.path.join(tmpdir, "concat.txt")
-        with open(list_file, "w") as f:
-            f.write("\n".join(lines))
-        out_file = os.path.join(tmpdir, "concat_output.mp4")
+        if len(normalized) < 2:
+            return normalized[0] if normalized else None
+
+        # Step 2: Concat with xfade transitions (0.5s crossfade between scenes)
+        out_file = os.path.join(tmpdir, "final.mp4")
         try:
-            subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
-                 "-i", list_file, "-c", "copy", out_file],
-                check=True, timeout=120)
-            # Re-encode to ensure audio is properly muxed (concat copy can desync audio)
-            reencoded = out_file + "_final.mp4"
-            subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i", out_file,
-                 "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                 "-c:a", "aac", "-b:a", "128k", reencoded],
-                check=True, timeout=120)
-            if os.path.exists(reencoded) and os.path.getsize(reencoded) > 1000:
-                os.replace(reencoded, out_file)
+            if len(normalized) == 2:
+                # 2 clips: one xfade
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error",
+                     "-i", normalized[0], "-i", normalized[1],
+                     "-filter_complex",
+                     "[0:v][1:v]xfade=transition=fade:duration=0.5[v];"
+                     "[0:a][1:a]acrossfade=d=0.5[a]",
+                     "-map", "[v]", "-map", "[a]",
+                     "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                     "-c:a", "aac", "-b:a", "128k", out_file],
+                    check=True, timeout=120)
+            else:
+                # 3+ clips: chain xfades with offset calculation
+                # Build the filter_complex string for N-1 xfades
+                probes = []
+                for n in normalized:
+                    try:
+                        d = float(subprocess.check_output(
+                            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                             "-of", "csv=p=0", n], timeout=10).decode().strip())
+                    except Exception:
+                        d = 5.0
+                    probes.append(d)
+
+                # Build xfade chain: [0:v][1:v]xfade=...[v1]; [v1][2:v]xfade=...[v2]...
+                vlabel = "[0:v]"
+                alabel = "[0:a]"
+                offset = 0
+                fc_parts = []
+                for i in range(1, len(normalized)):
+                    offset += probes[i-1] - 0.5  # overlap by 0.5s
+                    new_v = f"[v{i}]" if i < len(normalized)-1 else "[vout]"
+                    new_a = f"[a{i}]" if i < len(normalized)-1 else "[aout]"
+                    fc_parts.append(
+                        f"{vlabel}[{i}:v]xfade=transition=fade:duration=0.5:offset={offset:.2f}{new_v}")
+                    fc_parts.append(
+                        f"{alabel}[{i}:a]acrossfade=d=0.5{new_a}")
+                    vlabel = new_v
+                    alabel = new_a
+
+                inputs = []
+                for n in normalized:
+                    inputs += ["-i", n]
+
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", *inputs,
+                     "-filter_complex", ";".join(fc_parts),
+                     "-map", "[vout]", "-map", "[aout]",
+                     "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                     "-c:a", "aac", "-b:a", "128k", out_file],
+                    check=True, timeout=180)
+
             if os.path.exists(out_file) and os.path.getsize(out_file) > 1000:
-                log.info("compose.concat_done", clips=len(lines), out=out_file)
+                log.info("compose.concat_done", clips=len(normalized), transitions="xfade", out=out_file)
                 return out_file
-            log.warning("concat.output_too_small", size=os.path.getsize(out_file) if os.path.exists(out_file) else 0)
             return None
         except Exception as e:  # noqa: BLE001
-            log.warning("concat.ffmpeg_failed", error=str(e))
+            log.warning("concat.xfade_failed", error=str(e))
+            # Fallback: plain concat without transitions
+            list_file = os.path.join(tmpdir, "concat.txt")
+            with open(list_file, "w") as f:
+                f.write("\n".join(f"file '{n}'" for n in normalized))
+            try:
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+                     "-i", list_file, "-c", "copy", out_file],
+                    check=True, timeout=120)
+                if os.path.exists(out_file) and os.path.getsize(out_file) > 1000:
+                    log.info("compose.concat_done_fallback", clips=len(normalized), out=out_file)
+                    return out_file
+            except Exception:
+                pass
             return None
             return None
 
