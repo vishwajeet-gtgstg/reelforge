@@ -1,0 +1,19 @@
+name: sad
+display_name: "Sad / Emotional"
+spotify_keywords: ["sad hindi songs", "emotional background music", "breakup songs hindi", "melancholic piano"]
+audio_features:
+  valence_max: 0.35
+  energy_max: 0.55
+  valence_min: 0.0
+  energy_min: 0.0
+tmdb_genres: [18, 10749]   # Drama, Romance
+tmdb_keywords: ["heartbreak", "death", "loss", "goodbye", "emotional"]
+color_grade:
+  saturation: 0.65
+  temperature: "cool"
+  contrast: 1.1
+caption_style: "lyrics_overlay"
+caption_text_examples:
+  - "Jab koi baat bigad jaaye..."
+  - "Har kahani ka ek end hota hai"
+  - "Yaadon mein wo ghadiyaan..."

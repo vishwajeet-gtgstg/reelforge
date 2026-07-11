@@ -1,0 +1,19 @@
+name: romantic
+display_name: "Romantic / Love"
+spotify_keywords: ["romantic hindi songs", "love songs", "soft romantic music"]
+audio_features:
+  valence_min: 0.55
+  valence_max: 0.9
+  energy_min: 0.3
+  energy_max: 0.7
+tmdb_genres: [10749, 35]   # Romance, Comedy
+tmdb_keywords: ["love", "romance", "relationship", "proposal", "wedding"]
+color_grade:
+  saturation: 1.1
+  temperature: "warm"
+  contrast: 1.05
+caption_style: "lyrics_overlay"
+caption_text_examples:
+  - "Pyaar woh hai jo dil dhadakne deta hai"
+  - "Tum se hi din shuru, tum se hi din khatam"
+  - "Mohabbat mein waqt nahi dekha jaata"

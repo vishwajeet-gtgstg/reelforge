@@ -54,6 +54,7 @@ class JobState(str, Enum):
 class JobKind(str, Enum):
     REPURPOSE = "repurpose"   # long video -> clips -> reels
     GENERATE = "generate"     # idea/trend -> script -> voice -> avatar -> reel
+    MOOD_MASHUP = "mood_mashup"  # trending music + movie scenes -> beat-synced reel
 
 
 # Ordered happy-path steps (terminal/handling states excluded).
@@ -67,6 +68,12 @@ STEPS = [
 GENERATE_STEPS = [
     "trend_research", "script", "voiceover", "scene_render",
     "assemble", "quality_check", "thumbnail", "review", "publish",
+]
+
+# Mood mashup pipeline steps.
+MOOD_MASHUP_STEPS = [
+    "music_discover", "scene_select", "beat_analyze",
+    "compose", "quality_check", "thumbnail", "review", "publish",
 ]
 
 TERMINAL = {JobState.COMPLETED, JobState.SCHEDULED, JobState.FAILED,
@@ -203,6 +210,12 @@ class Job(BaseModel):
     scene_clips: list[dict[str, Any]] = Field(default_factory=list)  # serialized SceneClip list
     captions: list[dict[str, Any]] = Field(default_factory=list)     # persisted (was lost on resume)
     story_template: str = ""                                        # which template was used
+    # Mood mashup pipeline (kind == MOOD_MASHUP)
+    mood: str = ""                                                    # sad | motivational | romantic | energetic
+    music_track: dict[str, Any] | None = None                       # serialized TrackRef
+    movie_scene: dict[str, Any] | None = None                       # serialized SceneRef
+    beat_info: dict[str, Any] | None = None                         # serialized BeatInfo
+    feedback_report: dict[str, Any] | None = None                   # serialized FeedbackReport
 
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)

@@ -1,0 +1,19 @@
+name: energetic
+display_name: "Energetic / Party"
+spotify_keywords: ["party songs hindi", "dance music bollywood", "high energy songs", "workout music"]
+audio_features:
+  valence_min: 0.6
+  valence_max: 1.0
+  energy_min: 0.8
+  energy_max: 1.0
+tmdb_genres: [28, 53, 12]   # Action, Thriller, Adventure
+tmdb_keywords: ["action", "chase", "fight", "party", "celebration"]
+color_grade:
+  saturation: 1.25
+  temperature: "neutral"
+  contrast: 1.15
+caption_style: "beat_overlay"
+caption_text_examples:
+  - "Aaj party zaroori hai!"
+  - "Full energy, full power"
+  - "Beat pe dance kar"

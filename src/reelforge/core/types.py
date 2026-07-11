@@ -324,3 +324,51 @@ class SceneClip(BaseModel):
     duration_s: float = 0.0
     status: str = "pending"        # pending | rendered | failed
 
+
+# --------------------------------------------------------------------------- #
+# Mood Mashup pipeline (trending music + movie scenes + feedback loop)
+# --------------------------------------------------------------------------- #
+
+
+class TrackRef(BaseModel):
+    """A music track discovered for mood mashup."""
+    name: str = ""
+    artist: str = ""
+    spotify_uri: str = ""
+    preview_url: str = ""         # 30s MP3 preview
+    bpm: float = 0.0
+    valence: float = 0.0          # 0=sad, 1=happy
+    energy: float = 0.0           # 0=calm, 1=energetic
+    mood: str = ""                # sad | motivational | romantic | energetic
+
+
+class SceneRef(BaseModel):
+    """A movie scene selected for mood mashup."""
+    movie_title: str = ""
+    rating: float = 0.0
+    trailer_url: str = ""         # YouTube trailer URL
+    video_path: str = ""          # local path to downloaded clip
+    emotional_keywords: list[str] = Field(default_factory=list)
+    duration_s: float = 0.0
+
+
+class BeatInfo(BaseModel):
+    """Beat analysis result for beat-synced editing."""
+    tempo: float = 0.0            # BPM
+    beat_times: list[float] = Field(default_factory=list)  # cut points in seconds
+    energy_curve: list[float] = Field(default_factory=list)
+
+
+class FeedbackReport(BaseModel):
+    """Performance feedback from YT + IG for the learning loop."""
+    video_id: str = ""
+    yt_retention_score: float = 0.0     # average audienceWatchRatio
+    yt_ctr: float = 0.0
+    yt_impressions: int = 0
+    ig_views: int = 0
+    ig_saves: int = 0
+    ig_shares: int = 0
+    ig_reach: int = 0
+    mistakes: list[str] = Field(default_factory=list)  # ["early_drop", "low_ctr", "no_saves"]
+    insights: list[str] = Field(default_factory=list)  # ["hook_at_5s_retained", "saves_high"]
+

@@ -1,0 +1,19 @@
+name: motivational
+display_name: "Motivational / Inspiring"
+spotify_keywords: ["motivational songs hindi", "inspirational music", "hustle music", "success background music"]
+audio_features:
+  valence_min: 0.5
+  valence_max: 1.0
+  energy_min: 0.7
+  energy_max: 1.0
+tmdb_genres: [18, 12]   # Drama, Adventure
+tmdb_keywords: ["success", "victory", "struggle", "underdog", "inspiration", "training"]
+color_grade:
+  saturation: 1.15
+  temperature: "warm"
+  contrast: 1.2
+caption_style: "quote_overlay"
+caption_text_examples:
+  - "Mehnat ka phal hamesha meetha hota hai"
+  - "Girna seekhne ke liye hai, rukne ke liye nahi"
+  - "Tu kar sakta hai, bas shuru kar"

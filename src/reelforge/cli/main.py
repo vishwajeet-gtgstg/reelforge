@@ -161,6 +161,49 @@ def generate_run(
 
 
 # --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- #
+mashup_app = typer.Typer(no_args_is_help=True, help="Mood mashup: trending music + movie scenes → beat-synced reel")
+app.add_typer(mashup_app, name="mashup")
+
+
+@mashup_app.command("run")
+def mashup_run(
+    mood: str = typer.Option("sad", "--mood", "-m",
+                             help="sad | motivational | romantic | energetic"),
+    duration_ms: int = typer.Option(30_000, "--duration-ms"),
+    dry_run: bool | None = typer.Option(None, "--dry-run/--no-dry-run"),
+    auto_publish: bool = typer.Option(False, "--auto-publish"),
+    cost_ceiling: float = typer.Option(3.0, "--cost-ceiling"),
+    platforms: str = typer.Option("youtube,instagram", "--platforms", "-p"),
+    channel: str = typer.Option("", "--channel"),
+    tenant: str = typer.Option("self", "--tenant"),
+) -> None:
+    """Create a mood mashup reel: trending music + emotional movie scene + beat sync."""
+    from reelforge.control.orchestrator import CreateMoodMashupRequest, Orchestrator
+
+    orch = Orchestrator()
+    if not channel:
+        chs = [c for c in orch.tenant_store.list_channels(tenant) if c.platform == "youtube"]
+        channel = chs[0].channel_id if chs else ""
+    req = CreateMoodMashupRequest(
+        mood=mood, tenant_id=tenant, channel_id=channel, duration_ms=duration_ms,
+        target_platforms=[p.strip() for p in platforms.split(",") if p.strip()],
+        dry_run=dry_run, auto_publish=auto_publish, cost_ceiling_usd=cost_ceiling,
+    )
+    job = orch.create_mood_mashup_job(req)
+    job = orch.process(job)
+    _print_job(job)
+
+
+@mashup_app.command("moods")
+def mashup_moods() -> None:
+    """List available moods."""
+    from reelforge.generate.mood_loader import list_moods
+    for m in list_moods():
+        console.print(f"  • {m}")
+
+
+# --------------------------------------------------------------------------- #
 webhook_app = typer.Typer(no_args_is_help=True, help="Generate-pipeline webhook receiver + sweeper (G5)")
 app.add_typer(webhook_app, name="webhooks")
 

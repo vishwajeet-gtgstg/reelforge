@@ -106,6 +106,21 @@ class CreateGenerateJobRequest(BaseModel):
     idempotency_key: str = ""
 
 
+class CreateMoodMashupRequest(BaseModel):
+    """Mood mashup: trending music + movie scenes → beat-synced reel."""
+
+    mood: str = "sad"              # sad | motivational | romantic | energetic
+    tenant_id: str = "self"
+    channel_id: str = ""
+    duration_ms: int = 30_000
+    target_platforms: list[str] | None = None
+    dry_run: bool | None = None
+    auto_publish: bool = False
+    cost_ceiling_usd: float | None = None
+    idempotency_key: str = ""
+    idempotency_key: str = ""
+
+
 class Orchestrator:
     def __init__(
         self,
@@ -209,10 +224,46 @@ class Orchestrator:
         return job
 
     # ------------------------------------------------------------------ #
+    def create_mood_mashup_job(self, req: CreateMoodMashupRequest) -> Job:
+        from reelforge.control.job import MOOD_MASHUP_STEPS
+
+        key = req.idempotency_key or f"{req.tenant_id}:mashup:{req.mood}:{req.duration_ms}"
+        existing = self.job_store.find_by_idempotency(req.tenant_id, key)
+        if existing:
+            log.info("job.dedupe", job_id=existing.job_id, idempotency_key=key)
+            return existing
+
+        dry = self.settings.safety.dry_run if req.dry_run is None else req.dry_run
+        ceiling = req.cost_ceiling_usd if req.cost_ceiling_usd is not None \
+            else self.settings.generate.default_cost_ceiling_usd
+        if not dry and not self.settings.safety.auto_publish and req.auto_publish:
+            raise PolicyError("auto_publish requested but safety.auto_publish is false in config.")
+        job = Job(
+            kind=JobKind.MOOD_MASHUP, tenant_id=req.tenant_id, channel_id=req.channel_id,
+            idempotency_key=key, source_path=f"mashup://{req.mood}", source_uri="",
+            prefs=JobPrefs(dry_run=dry, auto_publish=req.auto_publish, privacy="private",
+                           target_platforms=req.target_platforms or ["youtube", "instagram"]),
+            generate_prefs=GeneratePrefs(
+                niche=req.mood, cost_ceiling_usd=ceiling,
+                target_duration_ms=req.duration_ms,
+                target_platforms=req.target_platforms or ["youtube", "instagram"],
+                auto_publish=req.auto_publish,
+            ),
+        )
+        job.mood = req.mood
+        job.state = JobState.VALIDATING
+        job.step_cursor.current_step = MOOD_MASHUP_STEPS[0]
+        self.job_store.upsert(job)
+        log.info("mashup_job.created", job_id=job.job_id, mood=req.mood, dry_run=dry)
+        return job
+
+    # ------------------------------------------------------------------ #
     def process(self, job: Job) -> Job:
         """Run steps from the cursor to completion (or a pause), by job kind."""
         if job.kind == JobKind.GENERATE:
             return self._process_generate(job)
+        if job.kind == JobKind.MOOD_MASHUP:
+            return self._process_mood_mashup(job)
         return self._process_repurpose(job)
 
     # ------------------------------------------------------------------ #
@@ -502,6 +553,159 @@ class Orchestrator:
         log.info("generate_job.completed", job_id=job.job_id, reels=len(job.reels))
         return job
 
+    # ------------------------------------------------------------------ #
+    def _process_mood_mashup(self, job: Job) -> Job:
+        """Mood mashup pipeline: music discovery → scene selection → beat-synced composition."""
+        from reelforge.control.job import MOOD_MASHUP_STEPS
+        from reelforge.core.types import TrackRef, SceneRef, BeatInfo, Script, Caption
+        from reelforge.generate.mood_loader import load_mood
+
+        ctx = self._ctx(job)
+        bind_job(tenant_id=job.tenant_id, job_id=job.job_id)
+        mood_config = load_mood(job.mood or "sad")
+        track: TrackRef | None = None
+        scene: SceneRef | None = None
+        beat_info: BeatInfo | None = None
+        captions: list[Caption] = []
+
+        cursor = job.step_cursor.current_step
+        remaining = (MOOD_MASHUP_STEPS[MOOD_MASHUP_STEPS.index(cursor):]
+                     if cursor in MOOD_MASHUP_STEPS else MOOD_MASHUP_STEPS)
+
+        for step in remaining:
+            job.state = JobState(_state_for_mashup(step))
+            job.step_cursor.current_step = step
+            self.job_store.upsert(job)
+            log.info("job.step.start", step=step, job_id=job.job_id)
+            try:
+                if step == "music_discover":
+                    if ctx.settings.providers.dryrun_all:
+                        track = TrackRef(name="Dry Run Song", artist="Test Artist",
+                                         mood=job.mood, bpm=90, valence=0.2, energy=0.4)
+                        log.info("mashup.music_dryrun", mood=job.mood)
+                    else:
+                        from reelforge.providers.music_spotify import SpotifyMusicProvider
+                        provider = SpotifyMusicProvider()
+                        tracks = provider.discover(job.mood, limit=5)
+                        track = tracks[0] if tracks else TrackRef(name="Fallback", mood=job.mood)
+                    job.music_track = track.model_dump(mode="json")
+
+                elif step == "scene_select":
+                    if ctx.settings.providers.dryrun_all:
+                        scene = SceneRef(movie_title="Dry Run Movie", rating=8.5,
+                                         emotional_keywords=["test"], duration_s=30)
+                        log.info("mashup.scene_dryrun")
+                    else:
+                        from reelforge.providers.movies_tmdb import TMDBMovieProvider
+                        provider = TMDBMovieProvider()
+                        scenes = provider.discover_scenes(job.mood, mood_config, limit=3)
+                        scene = scenes[0] if scenes else SceneRef(movie_title="Fallback", rating=8.0)
+                    job.movie_scene = scene.model_dump(mode="json")
+
+                elif step == "beat_analyze":
+                    if track and track.preview_url and not ctx.settings.providers.dryrun_all:
+                        from reelforge.render.beat_sync import analyze_beats_from_url
+                        beat_info = analyze_beats_from_url(track.preview_url)
+                    else:
+                        beat_info = BeatInfo(tempo=90, beat_times=[0.5 * i for i in range(20)])
+                    job.beat_info = beat_info.model_dump(mode="json")
+                    # Build captions from mood examples
+                    if mood_config:
+                        offset = 0
+                        for text in mood_config.caption_text_examples[:3]:
+                            captions.append(Caption(start_ms=offset, end_ms=offset + 5000,
+                                                    words=text.split(), style=mood_config.caption_style))
+                            offset += 5000
+                        job.captions = [c.model_dump(mode="json") for c in captions]
+
+                elif step == "compose":
+                    if ctx.settings.providers.dryrun_all:
+                        from reelforge.providers.dryrun import _placeholder_asset
+                        placeholder = _placeholder_asset(
+                            tenant_id=ctx.tenant_id, kind="reel", mime="video/mp4",
+                            name="dryrun_mashup.mp4",
+                            payload=b"\x00\x00\x00\x18ftyp" + f"dryrun-mashup:{job.mood}".encode())
+                        from reelforge.core.types import ReelManifest
+                        manifest = ReelManifest(
+                            source_job_id=ctx.job_id, sha256="dryrun",
+                            duration_ms=job.generate_prefs.target_duration_ms,
+                            width=1080, height=1920, captions=captions,
+                            hook={"text": mood_config.caption_text_examples[0] if mood_config else "",
+                                  "ms_range": [0, 3000]},
+                            cta={"text": "Follow for more!", "ms_range": [0, 0]},
+                            language="hi",
+                        )
+                        job.reels = [ReelRecord(
+                            reel_id=manifest.reel_id, clip_id="mashup",
+                            asset_id=placeholder.asset_id, video_uri=placeholder.uri,
+                            manifest=manifest.model_dump(mode="json"), score=0.0)]
+                    else:
+                        from reelforge.generate.mood_mashup_assembler import MoodMashupAssembler
+                        assembler = MoodMashupAssembler()
+                        reel_ref, manifest = assembler.assemble(
+                            ctx, scene, track, beat_info, mood_config, captions,
+                            job.generate_prefs.target_duration_ms)
+                        job.reels = [ReelRecord(
+                            reel_id=manifest.reel_id, clip_id="mashup",
+                            asset_id=reel_ref.asset_id, video_uri=reel_ref.uri,
+                            manifest=manifest.model_dump(mode="json"),
+                            score=0.0, sha256=manifest.sha256)]
+
+                elif step == "quality_check":
+                    if job.reels:
+                        try:
+                            from reelforge.agents.quality_guard import QualityGuardAgent
+                            rr = AssetRef(asset_id=job.reels[0].asset_id, tenant_id=job.tenant_id,
+                                          kind="reel", mime="video/mp4")
+                            qreport = QualityGuardAgent().run(ctx, rr)
+                            job.reels[0].manifest["quality_report"] = qreport
+                        except Exception as e:  # noqa: BLE001
+                            log.debug("quality.skip", error=str(e))
+
+                elif step == "thumbnail":
+                    for reel in job.reels:
+                        rr = AssetRef(asset_id=reel.asset_id, tenant_id=job.tenant_id,
+                                      kind="reel", mime="video/mp4")
+                        thumb = self.thumbnail.run(ctx, rr, None)
+                        reel.thumbnail_asset_id = thumb.asset_id
+
+                elif step == "review":
+                    decision = self.review.run(
+                        ctx, [], auto_approve=job.prefs.auto_publish or self.settings.safety.dry_run)
+                    if not decision.approved:
+                        job.state = JobState.INPUT_REQUIRED
+                        self.job_store.upsert(job)
+                        return job
+
+                elif step == "publish":
+                    # Build a minimal Script for the publish step
+                    pub_script = Script(
+                        title=f"{track.name if track else ''} × {scene.movie_title if scene else ''}",
+                        language="hi",
+                        hook=mood_config.caption_text_examples[0] if mood_config else "",
+                        cta="Follow for more!",
+                        full_text=f"{track.name if track else ''} - {scene.movie_title if scene else ''}",
+                        hashtags=["reels", "viral", job.mood, "mashup", "bollywood"],
+                    )
+                    job.publish_state = self._publish_generate(ctx, job, pub_script)
+
+                job.step_cursor.completed_steps.append(step)
+                job.step_cursor.last_step_task_id = new_id("tsk")
+                self.job_store.upsert(job)
+                log.info("job.step.done", step=step, job_id=job.job_id)
+            except Exception as e:  # noqa: BLE001
+                retriable = not isinstance(e, (PolicyError,))
+                job.state = JobState.FAILED
+                job.error = JobError(code=type(e).__name__, message=str(e), step=step, retriable=retriable)
+                self.job_store.upsert(job)
+                log.error("job.step.failed", step=step, job_id=job.job_id, error=str(e))
+                raise
+
+        job.state = JobState.COMPLETED
+        self.job_store.upsert(job)
+        log.info("mashup_job.completed", job_id=job.job_id, mood=job.mood, reels=len(job.reels))
+        return job
+
     def _publish_generate(self, ctx: StepContext, job: Job, script: Script) -> list[PublishState]:
         from reelforge.publish.copywriting import fallback_copy, generate_copy
         from reelforge.providers.base import Capability
@@ -674,4 +878,13 @@ def _state_for_generate(step: str) -> str:
         "trend_research": "researching", "script": "scripting", "voiceover": "voiceover",
         "scene_render": "avatar_gen", "assemble": "gen_composing", "quality_check": "validating",
         "review": "awaiting_review", "thumbnail": "thumbnailing", "publish": "publishing",
+    }.get(step, "submitted")
+
+
+def _state_for_mashup(step: str) -> str:
+    return {
+        "music_discover": "researching", "scene_select": "researching",
+        "beat_analyze": "ingesting", "compose": "gen_composing",
+        "quality_check": "validating", "review": "awaiting_review",
+        "thumbnail": "thumbnailing", "publish": "publishing",
     }.get(step, "submitted")
