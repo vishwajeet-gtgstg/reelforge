@@ -23,7 +23,13 @@ def analyze_beats(audio_path: str) -> BeatInfo:
 
     y, sr = librosa.load(audio_path, sr=22050, mono=True)
     tempo, beat_frames = librosa.beat.beat_track(y=y, sr=sr)
-    beat_times = librosa.frames_to_time(beat_frames, sr=sr).tolist()
+    # Handle librosa versions where tempo is a numpy array
+    import numpy as np
+    if isinstance(tempo, np.ndarray):
+        tempo = float(tempo.item()) if tempo.size == 1 else float(tempo[0])
+    beat_times = librosa.frames_to_time(beat_frames, sr=sr)
+    if isinstance(beat_times, np.ndarray):
+        beat_times = beat_times.tolist()
 
     # Energy curve (RMS in 0.5s windows)
     rms = librosa.feature.rms(y=y, frame_length=2048, hop_length=512)[0]
