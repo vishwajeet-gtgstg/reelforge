@@ -57,10 +57,28 @@ class MoodMashupAssembler:
         if not scene_video or not music_audio:
             log.warning("mashup.missing_assets", has_scene=bool(scene_video),
                         has_music=bool(music_audio))
-            # Fallback: test pattern with music
-            scene_video = self._test_pattern(ctx, dur / 1000)
+            # If no scene video, generate a test-pattern base
+            if not scene_video:
+                scene_video = self._test_pattern(ctx, dur / 1000)
+            # If no music, still produce a real reel (scene + color grade + captions, no music layer)
             if not music_audio:
-                return self._placeholder(ctx, manifest), manifest
+                # Render the scene with mood color grade + captions (no music)
+                color_filter = self._color_grade(mood_config) if mood_config else ""
+                tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+                tmp.close()
+                from reelforge.render.ffmpeg_render import render_reel
+                render_reel(
+                    source=scene_video, clip_start_ms=0, clip_end_ms=dur,
+                    manifest=manifest.model_dump(mode="json"),
+                    reframe={"crop_x": 0.5, "crop_y": 0.45, "scale": 1.0}, out_path=tmp.name)
+                reel_ref = ctx.assets.put(
+                    tmp.name, tenant_id=ctx.tenant_id, kind="reel", mime="video/mp4",
+                    original_name=f"{manifest.reel_id}.mp4", duration_ms=dur,
+                    width=REEL_W, height=REEL_H, move=True)
+                manifest.sha256 = reel_ref.asset_id
+                log.info("mashup.assemble_no_music", reel=reel_ref.asset_id[:12],
+                         note="scene + captions only (no music preview available)")
+                return reel_ref, manifest
 
         # Step 1: Cut scene at beat boundaries
         cut_clips = self._cut_at_beats(scene_video, beat_info.beat_times, dur / 1000)
