@@ -11,7 +11,8 @@ Design note: fields use ms timestamps (int) for sub-second alignment; ratios are
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Literal
+from enum import Enum
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -286,4 +287,40 @@ class Script(BaseModel):
     character_prompt: str = ""   # Flux prompt for the character image
     scene_prompt: str = ""       # LTX motion prompt (how the character moves)
     scenes: list[dict] = Field(default_factory=list)  # multi-scene: [{character_prompt, motion_prompt, dialogue, duration_s}]
+
+
+# --------------------------------------------------------------------------- #
+# Scene-level typed models (Phase 2: replaces untyped scene dicts)
+# --------------------------------------------------------------------------- #
+
+
+class SceneType(str, Enum):
+    ENTRANCE = "entrance"
+    REACTION = "reaction"
+    CONFLICT = "conflict"
+    RESOLUTION = "resolution"
+    CELEBRATION = "celebration"
+    DIALOGUE = "dialogue"
+    CTA = "cta"
+
+
+class Scene(BaseModel):
+    """A single scene in a multi-scene reel. Typed + validated (replaces untyped dicts)."""
+
+    scene_type: SceneType = SceneType.DIALOGUE
+    character_name: str = ""
+    character_prompt: str = ""     # full Flux image prompt (character + setting)
+    motion_prompt: str = ""        # Wan/Kling motion description
+    dialogue: str = ""             # VO text for this scene (→ TTS)
+    duration_s: float = 5.0
+
+
+class SceneClip(BaseModel):
+    """A rendered scene clip: video + per-scene VO, ready for assembly."""
+
+    scene_index: int = 0
+    video_ref: dict[str, Any] = Field(default_factory=dict)   # AssetRef (video with audio baked in)
+    vo_ref: dict[str, Any] | None = None                     # AssetRef (standalone VO audio)
+    duration_s: float = 0.0
+    status: str = "pending"        # pending | rendered | failed
 

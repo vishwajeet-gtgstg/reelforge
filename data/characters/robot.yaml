@@ -1,0 +1,11 @@
+name: robot
+display_name: Robot
+image_prompt: "photorealistic friendly robot character, sleek white and blue design, expressive LED eyes, modern humanoid robot"
+voice_id: ""
+gender: male
+traits: [smart, curious, helpful, tech]
+settings:
+  - modern office
+  - laboratory
+  - city street
+  - tech showroom

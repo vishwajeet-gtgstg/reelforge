@@ -1,0 +1,11 @@
+name: ninja
+display_name: Ninja
+image_prompt: "photorealistic ninja warrior character in black outfit, masked face with only eyes visible, holding katana, dramatic moonlight"
+voice_id: ""
+gender: male
+traits: [stealthy, mysterious, skilled, comedy]
+settings:
+  - rooftop at night
+  - modern office
+  - ancient temple
+  - city street

@@ -1,0 +1,11 @@
+name: samosa
+display_name: Samosa
+image_prompt: "photorealistic talking samosa character, real crispy golden triangular samosa with cute expressive cartoon eyes and mouth, food photography quality"
+voice_id: ""
+gender: male
+traits: [funny, food_lover, sassy, comedy]
+settings:
+  - kitchen counter
+  - office desk
+  - tea stall
+  - dining table

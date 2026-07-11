@@ -1,0 +1,11 @@
+name: doraemon
+display_name: Doraemon
+image_prompt: "photorealistic Doraemon robot cat character, movie CGI quality, realistic blue fur texture, expressive face, round body"
+voice_id: ""
+gender: male
+traits: [helpful, gadget_lover, loyal, comedy]
+settings:
+  - modern office
+  - living room
+  - school classroom
+  - park

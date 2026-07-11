@@ -1,0 +1,11 @@
+name: plant
+display_name: Plant
+image_prompt: "photorealistic potted plant character with a cute expressive face, real green monstera plant with eyes and mouth, natural daylight"
+voice_id: ""
+gender: female
+traits: [calm, wise, nature_lover, motivational]
+settings:
+  - windowsill
+  - office desk
+  - garden
+  - living room

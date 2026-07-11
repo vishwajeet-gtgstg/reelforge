@@ -1,0 +1,32 @@
+name: motivational_journey
+display_name: "Motivational Journey"
+niche: motivation
+language: hi
+min_duration_s: 25
+max_duration_s: 35
+scenes:
+  - type: entrance
+    setting: "person standing at the bottom of a long staircase, looking up with determination, morning light"
+    action: "standing at the bottom of stairs, looking up with determination, taking the first step forward"
+    dialogue_template: "Har safar ka pehla kadam mushkil hota hai. Aaj {char} shuru karta hai ek naya safar!"
+    duration_s: 5
+  - type: conflict
+    setting: "midway up the staircase, tired, sweating, sitting down to rest"
+    action: "sitting on a step, wiping sweat, looking tired, head in hands, contemplating giving up"
+    dialogue_template: "Roko, bas yahin ruk jaata hoon. Thak gaya {char}. Lagta hai nahi hoga yeh possible!"
+    duration_s: 6
+  - type: reaction
+    setting: "looking at a motivational quote on phone screen, eyes widening with renewed energy"
+    action: "reading phone screen, eyes widening, standing back up slowly with new determination, clenching fist"
+    dialogue_template: "Nahi! {char} nahi rukega! Jo log ruke bina aage badhte hain, wahi jeethte hain!"
+    duration_s: 6
+  - type: resolution
+    setting: "climbing the remaining stairs with energy, faster pace, confident stride"
+    action: "climbing stairs with energy and speed, two steps at a time, determined forward movement"
+    dialogue_template: "Bas thoda aur! {char} almost pahuch gaya. Har musibat ka ek end hota hai!"
+    duration_s: 6
+  - type: celebration
+    setting: "standing at the top of the staircase, arms spread wide, sunrise behind, triumphant"
+    action: "standing at the top, arms spread wide, looking at the sunrise, turning to camera with proud smile and thumbs up"
+    dialogue_template: "Kar liya! {char} top pe pahuch gaya! Agar tum bhi kuch shuru karna chahte ho, aaj se karo. Follow karo!"
+    duration_s: 6

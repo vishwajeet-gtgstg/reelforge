@@ -1,0 +1,11 @@
+name: hulk
+display_name: Hulk
+image_prompt: "photorealistic Incredible Hulk, cinematic movie-quality CGI, realistic skin texture, muscular green character, dramatic lighting"
+voice_id: ""
+gender: male
+traits: [strong, confused, gentle_giant, comedy]
+settings:
+  - modern office
+  - city street
+  - living room
+  - gym

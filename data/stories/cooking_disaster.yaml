@@ -1,0 +1,27 @@
+name: cooking_disaster
+display_name: "Cooking Disaster"
+niche: food
+language: hi
+min_duration_s: 20
+max_duration_s: 30
+scenes:
+  - type: entrance
+    setting: "modern kitchen with ingredients on counter, cooking utensils, warm lighting"
+    action: "walking into the kitchen confidently, putting on an apron, cracking knuckles ready to cook"
+    dialogue_template: "Aaj {char} banayega kuch khaas! Dekho kya banta hai kitchen mein!"
+    duration_s: 5
+  - type: reaction
+    setting: "kitchen counter with flour spilled everywhere, broken egg, messy ingredients"
+    action: "looking down at the mess with shock, flour on face, slowly wiping it, confused expression"
+    dialogue_template: "Arre ye kya ho gaya! Atta toh jagah jagah phail gaya. {char} ka dimaag ghoom raha hai!"
+    duration_s: 6
+  - type: conflict
+    setting: "stove with a smoking pan, smoke rising, panicked expression"
+    action: "staring at smoking pan with panic, waving hands to clear smoke, coughing slightly, running for water"
+    dialogue_template: "Aag lag gayi! Nahi nahi, smoke hai bas. {char} ne toh sab ki sab ghalat kar di!"
+    duration_s: 6
+  - type: celebration
+    setting: "finished dish on a plate, garnished nicely despite the chaos, proud expression"
+    action: "holding up the finished plate proudly, big grin, giving thumbs up to camera, kitchen still messy in background"
+    dialogue_template: "Dekho! Final dish ready hai! Thoda mess hua but taste ekdum mast. Follow karo for more recipes!"
+    duration_s: 6

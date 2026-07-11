@@ -1,0 +1,33 @@
+name: office_first_day
+display_name: "Office First Day"
+niche: comedy
+language: hi
+min_duration_s: 25
+max_duration_s: 35
+scenes:
+  - type: entrance
+    setting: "outside a modern glass office building, city street background, morning light"
+    action: "walking towards the office entrance confidently, pushing open the glass door, stepping inside, dynamic forward walking"
+    dialogue_template: "Aaj {char} ka pehla din hai is office mein. Dekhte hain kya hota hai!"
+    duration_s: 5
+  - type: reaction
+    setting: "bright modern open office space with rows of desks, multiple monitors and laptops visible, employees at their desks, large windows"
+    action: "looking around with wide eyes and shocked expression, slowly turning head left and right, stepping forward cautiously"
+    dialogue_template: "Arre baap re! Itni saari computers aur sab itne seriously kaam kar rahe hain. {char} ko toh dar lag raha hai!"
+    duration_s: 6
+  - type: conflict
+    setting: "sitting awkwardly at a small office desk in front of a tiny laptop, papers scattered, fluorescent office lighting"
+    action: "staring at laptop screen, tentatively reaching for keyboard with one finger, tilting head sideways, confused awkward movements"
+    dialogue_template: "Yeh keyboard itni chhoti kyun hai? Ek ungli se type karun? {char} se na ho payega yeh sab!"
+    duration_s: 6
+  - type: resolution
+    setting: "same office, a friendly helper character appears holding a small glowing futuristic gadget"
+    action: "helper character walks in from the side holding the gadget up, showing it off proudly, big excited smile"
+    dialogue_template: "Ruko ruko! Tension mat le! Mere paas ek aisa gadget hai jo tumhara saara kaam 5 second mein kar dega!"
+    duration_s: 6
+    helper_character: doraemon
+  - type: celebration
+    setting: "same office with papers flying around, other workers clapping in background, warm golden lighting"
+    action: "jumping with joy, raising both fists in the air triumphantly, turning to camera and giving big enthusiastic thumbs up"
+    dialogue_template: "Ek gadget ne poora kaam khatam! Ab toh roz aana padega is office mein. Follow karo for more!"
+    duration_s: 6

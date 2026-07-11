@@ -1,0 +1,27 @@
+name: tech_gadget_review
+display_name: "Tech Gadget Review"
+niche: tech
+language: hi
+min_duration_s: 20
+max_duration_s: 30
+scenes:
+  - type: entrance
+    setting: "modern tech studio with LED lights, gadgets on shelf, clean desk setup"
+    action: "walking into frame holding a new gadget box, excited expression, unboxing gesture"
+    dialogue_template: "Aaj {char} ke paas hai ek naya gadget! Dekhte hain yeh kitna cool hai!"
+    duration_s: 5
+  - type: reaction
+    setting: "close-up of hands holding the gadget, turning it around, examining features"
+    action: "holding the gadget up close, turning it around slowly, examining with wonder, pressing buttons"
+    dialogue_template: "Yeh feature dekho! Ekdum next level. {char} ko toh yeh pasand aa gaya!"
+    duration_s: 6
+  - type: conflict
+    setting: "sitting at desk looking confused at the gadget manual, scratching head"
+    action: "staring at the manual with confusion, flipping pages, looking at gadget then manual, tilted head"
+    dialogue_template: "Par yeh setup kaise karein? Manual itna bada! {char} ko lag raha hai yeh complicated hai!"
+    duration_s: 6
+  - type: celebration
+    setting: "gadget fully set up and working, glowing on desk, satisfied expression"
+    action: "gadget lights up successfully, big happy expression, gesturing at it proudly, thumbs up to camera"
+    dialogue_template: "Finally kaam kar gaya! Ekdum smooth. {char} ki review mein yeh 5 star! Follow for more tech reviews!"
+    duration_s: 6

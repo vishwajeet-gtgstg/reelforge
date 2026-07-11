@@ -199,6 +199,10 @@ class Job(BaseModel):
     broll_refs: list[dict[str, Any]] = Field(default_factory=list)
     music_ref: dict[str, Any] | None = None
     external_requests: list[ExternalRequest] = Field(default_factory=list)
+    # Phase 2: dedicated fields for multi-scene generation (replaces broll_refs overload)
+    scene_clips: list[dict[str, Any]] = Field(default_factory=list)  # serialized SceneClip list
+    captions: list[dict[str, Any]] = Field(default_factory=list)     # persisted (was lost on resume)
+    story_template: str = ""                                        # which template was used
 
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)

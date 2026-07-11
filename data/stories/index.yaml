@@ -1,0 +1,8 @@
+default: office_first_day
+by_niche:
+  comedy: office_first_day
+  food: cooking_disaster
+  tech: tech_gadget_review
+  motivation: motivational_journey
+  finance: office_first_day
+  fitness: motivational_journey
