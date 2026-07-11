@@ -584,8 +584,8 @@ class Orchestrator:
                                          mood=job.mood, bpm=90, valence=0.2, energy=0.4)
                         log.info("mashup.music_dryrun", mood=job.mood)
                     else:
-                        from reelforge.providers.music_spotify import SpotifyMusicProvider
-                        provider = SpotifyMusicProvider()
+                        from reelforge.providers.music_lastfm import LastFmMusicProvider
+                        provider = LastFmMusicProvider()
                         tracks = provider.discover(job.mood, limit=5)
                         track = tracks[0] if tracks else TrackRef(name="Fallback", mood=job.mood)
                     job.music_track = track.model_dump(mode="json")
