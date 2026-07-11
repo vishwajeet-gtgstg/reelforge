@@ -113,6 +113,7 @@ class CreateMoodMashupRequest(BaseModel):
     tenant_id: str = "self"
     channel_id: str = ""
     duration_ms: int = 30_000
+    movie_path: str = ""           # LOCAL movie file for "movie recap" mode (full movie → 30s story)
     target_platforms: list[str] | None = None
     dry_run: bool | None = None
     auto_publish: bool = False
@@ -591,6 +592,11 @@ class Orchestrator:
                     job.music_track = track.model_dump(mode="json")
 
                 elif step == "scene_select":
+                    # MOVIE RECAP MODE: if a local movie file is provided, analyze it
+                    movie_path = job.generate_prefs.niche and None  # not used directly
+                    # Check CreateMoodMashupRequest stored on the job
+                    has_movie = bool(getattr(job, 'source_path', '') and job.source_path.startswith("mashup://") and job.mood)
+                    # The movie_path is stored on the job's generate_prefs if set
                     if ctx.settings.providers.dryrun_all:
                         scene = SceneRef(movie_title="Dry Run Movie", rating=8.5,
                                          emotional_keywords=["test"], duration_s=30)

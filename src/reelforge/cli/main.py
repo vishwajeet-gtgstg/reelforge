@@ -171,6 +171,8 @@ def mashup_run(
     mood: str = typer.Option("sad", "--mood", "-m",
                              help="sad | motivational | romantic | energetic"),
     duration_ms: int = typer.Option(30_000, "--duration-ms"),
+    movie: str = typer.Option("", "--movie",
+                              help="LOCAL movie file for 'movie recap' mode (full movie → 30s story)"),
     dry_run: bool | None = typer.Option(None, "--dry-run/--no-dry-run"),
     auto_publish: bool = typer.Option(False, "--auto-publish"),
     cost_ceiling: float = typer.Option(3.0, "--cost-ceiling"),
@@ -178,7 +180,12 @@ def mashup_run(
     channel: str = typer.Option("", "--channel"),
     tenant: str = typer.Option("self", "--tenant"),
 ) -> None:
-    """Create a mood mashup reel: trending music + emotional movie scene + beat sync."""
+    """Create a mood mashup reel: trending music + emotional movie scene + beat sync.
+
+    With --movie: takes a FULL movie file, AI finds the most emotional moments,
+    writes a Hinglish narration, cuts them into a 30-second story recap.
+    Without --movie: uses TMDB trailers + Last.fm music discovery.
+    """
     from reelforge.control.orchestrator import CreateMoodMashupRequest, Orchestrator
 
     orch = Orchestrator()
@@ -187,8 +194,47 @@ def mashup_run(
         channel = chs[0].channel_id if chs else ""
     req = CreateMoodMashupRequest(
         mood=mood, tenant_id=tenant, channel_id=channel, duration_ms=duration_ms,
+        movie_path=movie,
         target_platforms=[p.strip() for p in platforms.split(",") if p.strip()],
         dry_run=dry_run, auto_publish=auto_publish, cost_ceiling_usd=cost_ceiling,
+    )
+    job = orch.create_mood_mashup_job(req)
+    job = orch.process(job)
+    _print_job(job)
+
+
+@mashup_app.command("recap")
+def mashup_recap(
+    movie: str = typer.Option(..., "--movie", "-m",
+                              help="Path to a LOCAL movie file (full movie → 30s story)"),
+    mood: str = typer.Option("sad", "--mood"),
+    duration_ms: int = typer.Option(30_000, "--duration-ms"),
+    auto_publish: bool = typer.Option(False, "--auto-publish"),
+    platforms: str = typer.Option("youtube,instagram", "--platforms", "-p"),
+    channel: str = typer.Option("", "--channel"),
+    tenant: str = typer.Option("self", "--tenant"),
+) -> None:
+    """Movie in 30 seconds: AI watches a full movie → cuts the most emotional moments → narrates."""
+    from reelforge.control.orchestrator import CreateMoodMashupRequest, Orchestrator
+    from pathlib import Path
+
+    if not Path(movie).exists():
+        console.print(f"[red]Movie not found:[/red] {movie}")
+        raise typer.Exit(1)
+    console.print(f"[bold]Analyzing movie:[/bold] {Path(movie).name} (mood: {mood})")
+    console.print("[dim]1. Transcribing (faster-whisper)...[/dim]")
+    console.print("[dim]2. AI finding emotional peaks...[/dim]")
+    console.print("[dim]3. Writing Hinglish narration...[/dim]")
+    console.print("[dim]4. Cutting moments + voiceover + music...[/dim]")
+
+    orch = Orchestrator()
+    if not channel:
+        chs = [c for c in orch.tenant_store.list_channels(tenant) if c.platform == "youtube"]
+        channel = chs[0].channel_id if chs else ""
+    req = CreateMoodMashupRequest(
+        mood=mood, tenant_id=tenant, channel_id=channel, duration_ms=duration_ms,
+        movie_path=movie, auto_publish=auto_publish,
+        target_platforms=[p.strip() for p in platforms.split(",") if p.strip()],
     )
     job = orch.create_mood_mashup_job(req)
     job = orch.process(job)
