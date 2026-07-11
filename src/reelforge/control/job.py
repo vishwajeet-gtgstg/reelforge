@@ -65,8 +65,8 @@ STEPS = [
 
 # Generation-from-scratch pipeline steps.
 GENERATE_STEPS = [
-    "trend_research", "script", "voiceover", "avatar", "broll",
-    "generate_compose", "thumbnail", "review", "publish",
+    "trend_research", "script", "voiceover", "scene_render",
+    "assemble", "quality_check", "thumbnail", "review", "publish",
 ]
 
 TERMINAL = {JobState.COMPLETED, JobState.SCHEDULED, JobState.FAILED,
