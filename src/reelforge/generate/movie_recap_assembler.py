@@ -32,7 +32,7 @@ class MovieRecapAssembler:
     def assemble(self, ctx, movie_path: str, analysis: dict, mood_config,
                  music_path: str | None = None) -> tuple[AssetRef, ReelManifest]:
         """Returns (reel AssetRef, ReelManifest)."""
-        moments = analysis.get("moments", [])
+        moments = analysis.get("clips", analysis.get("moments", []))
         hook = analysis.get("hook", "")
         cta = analysis.get("cta", "Follow for more!")
 
@@ -102,10 +102,12 @@ class MovieRecapAssembler:
         tmpdir = tempfile.mkdtemp(prefix="rf_recap_")
         clips = []
         for i, m in enumerate(moments):
-            start = m.get("start_s", 0)
-            end = m.get("end_s", start + 4)
-            if end - start < 0.5:
-                continue
+            start = max(0, float(m.get("start_s", 0)))
+            end = float(m.get("end_s", start + 4))
+            # LLM sometimes returns points (start==end) → auto-extend to 4s clips
+            if end - start < 1.0:
+                end = start + 4.0
+            end = min(end, start + 5.0)  # cap at 5s per clip
             clip = os.path.join(tmpdir, f"moment_{i}.mp4")
             try:
                 subprocess.run(
