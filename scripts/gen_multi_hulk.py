@@ -19,8 +19,8 @@ bootstrap_self_account(get_tenant_store())
 orch = Orchestrator()
 req = CreateGenerateJobRequest(
     niche="comedy", language="hi", character_name="hulk",
-    duration_ms=12000, tone="funny",
-    cost_ceiling_usd=10.0, idempotency_key="3s-"+new_id("k"))
+    duration_ms=30000, tone="funny",
+    cost_ceiling_usd=10.0, idempotency_key="5s30-"+new_id("k"))
 job_pre = orch.create_generate_job(req)
 job_pre.generate_prefs.avatar_mode = "animated_character"
 job = orch.process(job_pre)

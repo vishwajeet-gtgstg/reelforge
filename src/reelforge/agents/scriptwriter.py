@@ -107,27 +107,39 @@ def _heuristic_script(niche, language, hook_seed, trend, tone, hook_words, targe
         doraemon_prompt = _CHAR_TEMPLATES.get("doraemon", _DEFAULT_CHAR)
         samosa_prompt = _CHAR_TEMPLATES.get("samosa", _DEFAULT_CHAR)
 
-        # Multi-scene: 3 scenes. Each scene's IMAGE PROMPT must match its DIALOGUE.
-        # If dialogue says "computer pe kaam" → image shows people at computers.
-        # If dialogue says "gadget" → image shows a gadget. Visual = story.
+        # 5-SCENE STORY ARC (~30s total): Hook → Setup → Conflict → Climax → Resolution
+        # Each scene's IMAGE PROMPT matches its DIALOGUE (visual = story).
+        # Narrative arc: entrance → discovery → problem → solution → celebration
         scenes = [
             {
-                "character_prompt": f"{char_prompt}, standing in a modern office with desks and computers visible in background, employees working at their desks, office environment, daylight through windows",
-                "motion_prompt": f"{character_name.title()} entering through an office door, looking around at the busy office with a confused surprised expression, walking forward slowly, dynamic entrance with full body visible",
-                "dialogue": f"{character_name.title()} aaj office aaya aur dekha — sab computer pe kaam kar rahe hain!",
+                "character_prompt": f"{char_prompt}, standing outside a modern glass office building, looking up at the building with determination, city street background, morning light",
+                "motion_prompt": f"{character_name.title()} walking towards the office building entrance confidently, pushing open the glass door, stepping inside, dynamic forward walking movement, camera follows from behind",
+                "dialogue": f"Aaj {character_name.title()} ka pehla din hai is office mein. Dekhte hain kya hota hai!",
                 "duration_s": 5.0,
             },
             {
-                "character_prompt": f"{doraemon_prompt}, in the same modern office setting, pulling a small glowing gadget from a pocket, excited expression, holding the gadget up to show",
-                "motion_prompt": "Doraemon walking into frame from the side, reaching into pocket, pulling out a small glowing object, holding it up proudly with both hands, energetic bouncy confident movement",
-                "dialogue": "Ruko ruko! Iske liye ek special gadget hai mere 4D pocket mein!",
-                "duration_s": 5.0,
+                "character_prompt": f"{char_prompt}, standing in a bright modern open office space with rows of desks, multiple monitors and laptops visible, a few employees at their desks, large windows with city view, corporate environment",
+                "motion_prompt": f"{character_name.title()} looking around the office with wide eyes and shocked expression, slowly turning head left and right taking in the scene, stepping forward cautiously, bewildered body language",
+                "dialogue": f"Arre baap re! Itni saari computers aur sab itne seriously kaam kar rahe hain. {character_name.title()} ko toh dar lag raha hai!",
+                "duration_s": 6.0,
             },
             {
-                "character_prompt": f"{char_prompt}, back in the same office, standing with a big happy grin, giving a thumbs up gesture toward the camera, warm office lighting",
-                "motion_prompt": f"{character_name.title()} standing center frame, breaking into a big laugh, then raising hand with thumbs up gesture directly to camera, happy warm ending movement, natural and smooth",
-                "dialogue": "Aise comedy reels ke liye follow kar lo, promise maza aayega!",
-                "duration_s": 5.0,
+                "character_prompt": f"{char_prompt}, sitting awkwardly at a small office desk in front of a tiny laptop, looking at the keyboard with confusion, scratching head, papers scattered on desk, fluorescent office lighting",
+                "motion_prompt": f"{character_name.title()} sitting at desk staring at laptop screen, tentatively reaching for keyboard with one finger, looking confused at screen, tilting head sideways, awkward unsure movements",
+                "dialogue": f"Yeh keyboard itni chhoti kyun hai? Ek ungli se type karun? {character_name.title()} se na ho payega yeh sab!",
+                "duration_s": 6.0,
+            },
+            {
+                "character_prompt": f"{doraemon_prompt}, appearing suddenly in the office next to {character_name.title()}, holding up a small glowing futuristic gadget with both hands, big excited smile, office background with desks",
+                "motion_prompt": "Doraemon popping into frame from the right side energetically, holding up a glowing gadget with both hands above head, bouncing with excitement, showing it off proudly, dynamic joyful entrance",
+                "dialogue": "Ruko ruko! Tension mat le! Mere paas ek aisa gadget hai jo tumhara saara kaam 5 second mein kar dega!",
+                "duration_s": 6.0,
+            },
+            {
+                "character_prompt": f"{char_prompt}, standing tall in the office with a huge joyful grin, both arms raised in victory, papers flying around, other office workers clapping in background, celebratory mood, warm golden lighting",
+                "motion_prompt": f"{character_name.title()} jumping with joy, raising both fists in the air triumphantly, then turning to camera and giving a big enthusiastic thumbs up, confetti-like papers floating, victory celebration movement",
+                "dialogue": f"Ek gadget ne poora kaam khatam! Ab toh roz aana padega is office mein. Follow karo for more!",
+                "duration_s": 6.0,
             },
         ]
 

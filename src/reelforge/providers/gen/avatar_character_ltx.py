@@ -23,7 +23,7 @@ from reelforge.providers.registry import provider
 
 log = get_logger("reelforge.providers.avatar_character")
 
-_FLUX = "fal-ai/flux/dev"                           # dev = photorealistic
+_FLUX = "fal-ai/flux/schnell"                        # schnell = $0.003/img (dev was $0.025; 8x cheaper)
 _VIDEO = "fal-ai/wan/v2.2-5b/image-to-video"        # Wan 2.2 5B = best motion quality per $
 
 
@@ -54,14 +54,13 @@ class CharacterLtxAvatar:
         character_prompt = face_image_uri  # overloaded: prompt instead of image URL
         scene_prompt = audio_uri or "character looking around, gentle movement, speaking gesture"
 
-        # Step 1: Flux DEV generates a photorealistic character image
-        log.info("character.flux_dev_start", prompt=character_prompt[:80])
+        # Step 1: Flux schnell generates character image (fast + cheap: 4 steps, $0.003)
+        log.info("character.flux_start", prompt=character_prompt[:80])
         flux_model = HostedModelConfig(provider="fal", endpoint=_FLUX)
         flux_result = self._adapter.subscribe(flux_model, {
-            "prompt": character_prompt + ", photorealistic, 8k, professional photography, highly detailed",
-            "image_size": {"width": 832, "height": 1280},
-            "num_inference_steps": 20,
-            "guidance_scale": 3.5,
+            "prompt": character_prompt + ", high quality, detailed, professional photography",
+            "image_size": {"width": 720, "height": 1280},  # exact 9:16 so Wan accepts it
+            "num_inference_steps": 4,
         })
         char_url = self._adapter.extract_url(flux_result, kind="image")
         char_ref = self._adapter.download(char_url, tenant_id=self.tenant_id,
@@ -82,14 +81,14 @@ class CharacterLtxAvatar:
             "image_url": char_cdn_url,
             "enable_prompt_expansion": True,
             "negative_prompt": "static, frozen, no movement, blurry, distorted, morphed limbs, low quality, sliding",
-            "num_frames": 81,            # ~3.4s at 24fps — fast generation
+            "num_frames": 121,           # ~5s at 24fps — good balance of motion + cost
             "resolution": "720p",
             "aspect_ratio": "9:16",
-            "num_inference_steps": 30,   # fewer steps = faster, still good quality
+            "num_inference_steps": 25,   # fewer steps = faster + cheaper, still good
             "guidance_scale": 4.5,
             "interpolator_model": "film",
             "num_interpolated_frames": 1,
-        }, max_wait=180)
+        }, max_wait=300)
         # Upload the character image to fal CDN (LTX needs a public URL)
         from reelforge.data.store import get_asset_store
         char_path = get_asset_store().get_local(char_ref.asset_id, self.tenant_id)
