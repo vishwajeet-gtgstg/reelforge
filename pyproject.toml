@@ -36,6 +36,7 @@ dependencies = [
     "pyannote-audio>=4.0.7",
     "fal-client>=1.0.0",
     "pyyaml>=6.0.3",
+    "librosa>=0.11.0",
 ]
 
 [project.optional-dependencies]
