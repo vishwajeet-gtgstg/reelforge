@@ -19,26 +19,26 @@ _STORY_ARC_PROMPT = """You are an expert film editor who creates viral emotional
 You will receive a movie transcript with timestamps. Find 3-4 clips that tell a COMPLETE
 EMOTIONAL STORY when put together. The clips MUST follow a story arc:
 
-1. SETUP: The moment where we meet the characters / the situation begins (creates empathy)
-2. CONFLICT: The problem / fight / breakup / betrayal (creates tension)
-3. CLIMAX: The peak emotional moment — sacrifice / tears / realization (creates catharsis)
-4. RESOLUTION (optional): The aftermath — acceptance / peace / moving on (creates closure)
+1. SETUP: The moment where we meet the characters / the situation begins
+2. CONFLICT: The problem / fight / breakup / betrayal
+3. CLIMAX: The peak emotional moment — sacrifice / tears / realization
+4. RESOLUTION (optional): The aftermath
 
 CRITICAL RULES:
-- Each clip MUST be 3-5 seconds long
-- The clips MUST flow into each other narratively (not random moments)
-- Write Hinglish narration for each clip that CONNECTS to the next:
-  "Pehle dekho kaise dono milte hain..." → "Phir sab bigad gaya..." → "Aakhir mein..."
+- Each clip MUST be 3-5 seconds long (end_s = start_s + 3 to 5)
+- ALL timestamps MUST be within the video duration (check the last timestamp in the transcript)
+- Write narration in HINGLISH ONLY (Hindi in Roman script: "Pehle dekho kaise dono milte hain")
+- NEVER use Devanagari script (अआइईउऊ) — ALWAYS Roman: (a aa i ii u uu)
+- Each narration line CONNECTS to the next narratively
+- Keep hook under 12 words, punchy
 
 Return ONLY JSON:
 {
-  "hook": "Opening hook line (makes viewer stop scrolling)",
+  "hook": "Hinglish hook (Roman script only)",
   "clips": [
-    {"start_s": 12.5, "end_s": 16.0, "story_role": "setup", "narration": "Hinglish line", "emotion": "hope"},
-    {"start_s": 145.0, "end_s": 148.5, "story_role": "conflict", "narration": "Hinglish line", "emotion": "anger"},
-    {"start_s": 320.0, "end_s": 324.0, "story_role": "climax", "narration": "Hinglish line", "emotion": "tears"}
+    {"start_s": 12.5, "end_s": 16.0, "story_role": "setup", "narration": "Hinglish in Roman script", "emotion": "hope"}
   ],
-  "cta": "Follow for more emotional reels"
+  "cta": "Hinglish CTA (Roman script)"
 }
 """
 
@@ -104,6 +104,7 @@ class StoryAnalyzer:
             return self._heuristic(transcript, mood, target_duration_s)
 
     def _summarize(self, transcript: Transcript, max_lines: int = 60) -> str:
+        """Compact transcript for the LLM (not all segments)."""
         """Compact transcript for the LLM (not all 500 segments)."""
         segs = transcript.segments
         if not segs:

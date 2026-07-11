@@ -99,15 +99,25 @@ class MovieRecapAssembler:
 
     def _cut_moments(self, movie_path: str, moments: list[dict]) -> list[str]:
         """Cut the movie at each moment's start_s/end_s → list of clip paths."""
+        # Probe video duration to clamp timestamps (LLM may hallucinate beyond it)
+        try:
+            video_dur = float(subprocess.check_output(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                 "-of", "csv=p=0", movie_path], timeout=10).decode().strip())
+        except Exception:
+            video_dur = 999.0
+
         tmpdir = tempfile.mkdtemp(prefix="rf_recap_")
         clips = []
         for i, m in enumerate(moments):
             start = max(0, float(m.get("start_s", 0)))
+            # CLAMP: never exceed video duration
+            start = min(start, max(0, video_dur - 4))
             end = float(m.get("end_s", start + 4))
-            # LLM sometimes returns points (start==end) → auto-extend to 4s clips
+            # LLM returns points or ranges beyond video → auto-fix
             if end - start < 1.0:
                 end = start + 4.0
-            end = min(end, start + 5.0)  # cap at 5s per clip
+            end = min(end, start + 5.0, video_dur)  # cap at 5s + video end
             clip = os.path.join(tmpdir, f"moment_{i}.mp4")
             try:
                 subprocess.run(
