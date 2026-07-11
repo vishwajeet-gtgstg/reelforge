@@ -1,7 +1,6 @@
-"""reelforge CLI — entrypoint for bootstrap, jobs, serving, and config.
+"""reelforge CLI — entrypoint for all pipelines.
 
-Phase 0 default is DRY-RUN (no posts, no heavy models). Every command respects
-the active config profile (default ``dryrun``); flip via ``REELFORGE_PROFILE=local``.
+Pipelines: job (repurpose), generate (AI avatar), mashup (music+movie), agent (autonomous).
 """
 
 from __future__ import annotations
@@ -247,6 +246,58 @@ def mashup_moods() -> None:
     from reelforge.generate.mood_loader import list_moods
     for m in list_moods():
         console.print(f"  • {m}")
+
+
+# --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- #
+agent_app = typer.Typer(no_args_is_help=True, help="Autonomous content agent (discover + create + publish + learn)")
+app.add_typer(agent_app, name="agent")
+
+
+@agent_app.command("run")
+def agent_run(
+    dry_run: bool = typer.Option(True, "--dry-run/--no-dry-run"),
+) -> None:
+    """Run one autonomous cycle: discover trends → download → analyze story → compose → publish."""
+    from reelforge.control.cron import CronScheduler
+    scheduler = CronScheduler()
+    console.print("[bold]Starting autonomous content cycle...[/bold]")
+    result = scheduler.run_cycle(dry_run=dry_run)
+    console.print(f"\n[green]Cycle complete[/green]")
+    if result.get("error"):
+        console.print(f"[red]Error:[/red] {result['error']}")
+    for idea in result.get("ideas", []):
+        console.print(f"  Idea: {idea['mood']} + {idea['source']} → {idea['query']}")
+    if result.get("reel"):
+        console.print(f"  Reel: {result['reel']}")
+
+
+@agent_app.command("dashboard")
+def agent_dashboard() -> None:
+    """Show performance dashboard: views, revenue, best format/mood/source."""
+    from reelforge.control.cron import CronScheduler
+    scheduler = CronScheduler()
+    data = scheduler.dashboard()
+    if data.get("total_videos", 0) == 0:
+        console.print("[yellow]No videos tracked yet. Publish some videos first.[/yellow]")
+        return
+    console.print(f"[bold]Performance Dashboard[/bold]")
+    console.print(f"  Total videos: {data.get('total_videos', 0)}")
+    console.print(f"  Avg score: {data.get('avg_score', 0)}/100")
+    console.print(f"  Best mood: {data.get('best_mood', '?')}")
+    console.print(f"  Best source: {data.get('best_source', '?')}")
+    console.print(f"  Best format: {data.get('best_format', '?')}")
+    for k, v in data.get("mood_scores", {}).items():
+        console.print(f"    {k}: {v}")
+
+
+@agent_app.command("install-cron")
+def agent_install_cron() -> None:
+    """Install as a macOS launchd job (runs daily at 10am)."""
+    from reelforge.control.cron import CronScheduler
+    scheduler = CronScheduler()
+    msg = scheduler.install_cron()
+    console.print(msg)
 
 
 # --------------------------------------------------------------------------- #
