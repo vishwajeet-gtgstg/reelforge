@@ -133,13 +133,23 @@ def render_reel(
                           y_anchor=0.80, fontsize=60, color=(255, 255, 255), font_path=font)
             overlays.append((p, seg_s, seg_e))
 
-    # -filter_complex: crop/scale base, then chain overlays with enable=between(t,s,e).
-    inputs = ["-ss", f"{start_s:.3f}", "-i", str(source), "-t", f"{dur_s:.3f}"]
+    # -filter_complex: blur-fill base (full scene visible + blurred bg), then overlays.
+    # -ss seeks the source; -t is applied as an OUTPUT option below (putting it here as an input
+    # option was ambiguous and let full-length sources through — e.g. a 180s trailer → 184s reel).
+    inputs = ["-ss", f"{start_s:.3f}", "-i", str(source)]
     for p, _, _ in overlays:
         inputs += ["-i", str(p)]
 
-    fc = [f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,"
-          f"crop={w}:{h}:(iw-{w})*{cx}:(ih-{h})*{cy}[base]"]
+    # Blur-fill: scale the source to FIT (entire frame visible) and lay it over a
+    # blurred, slightly-darkened cover-scale of itself. Nothing is hard-cropped, so a 16:9
+    # trailer reframed to 9:16 keeps ALL content/text visible (the standard Shorts/Reels look).
+    fc = [
+        "[0:v]split=2[bg][fg]",
+        f"[bg]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
+        f"boxblur=40:2,eq=brightness=-0.18:saturation=0.85[bgc]",
+        f"[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fgc]",
+        "[bgc][fgc]overlay=(W-w)/2:(H-h)/2[base]",
+    ]
     prev = "base"
     for idx, (_, s, e) in enumerate(overlays, start=1):
         out_label = "v" if idx == len(overlays) else f"m{idx}"
@@ -165,11 +175,13 @@ def render_reel(
         fc_audio = f"[0:a]loudnorm=I=-14:TP=-1:LRA=11[aout]"
         cmd[-1] = ";".join(fc + [fc_audio])
         cmd += ["-map", f"[{video_label}]", "-map", "[aout]",
+                "-t", f"{dur_s:.3f}",
                 "-c:v", "libx264", "-profile:v", "high", "-level", "4.2",
                 "-pix_fmt", "yuv420p", "-movflags", "+faststart",
                 "-c:a", "aac", "-b:a", "128k", str(out)]
     else:
         cmd += ["-map", f"[{video_label}]",
+                "-t", f"{dur_s:.3f}",
                 "-c:v", "libx264", "-profile:v", "high", "-level", "4.2",
                 "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
 

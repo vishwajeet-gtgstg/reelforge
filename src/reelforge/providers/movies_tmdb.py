@@ -36,14 +36,17 @@ class TMDBMovieProvider:
         if not mood_config:
             mood_config = load_mood(mood) or MoodConfig({})
 
-        # Build discover query: high-rated drama matching mood genres
+        # Build discover query: CURRENT (2023+) trending films matching mood genres — not
+        # all-time classics (the old query returned DDLJ-1995 etc.). Sort by popularity for
+        # "trending now", with a recent release-date floor.
         genres = ",".join(str(g) for g in (mood_config.tmdb_genres or [18]))
         params = {
             "api_key": self._api_key,
             "with_genres": genres,
-            "vote_average.gte": 7.5,
-            "vote_count.gte": 500,
-            "sort_by": "vote_average.desc",
+            "vote_average.gte": 7.0,
+            "vote_count.gte": 300,
+            "primary_release_date.gte": "2023-01-01",  # current movies, not classics
+            "sort_by": "popularity.desc",               # trending now
             "language": "hi-IN",  # Hindi-language films first
             "page": 1,
         }

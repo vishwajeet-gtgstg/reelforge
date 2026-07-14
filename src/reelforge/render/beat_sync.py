@@ -62,18 +62,39 @@ def analyze_beats_from_url(url: str) -> BeatInfo:
         os.unlink(tmp.name)
 
 
-def cut_at_beats(video_path: str, beat_times: list[float], max_segments: int = 8) -> list[str]:
-    """Cut a video into segments at beat timestamps. Returns list of clip paths."""
-    tmpdir = tempfile.mkdtemp(prefix="rf_beatcut_")
-    clips = []
+def cut_at_beats(video_path: str, beat_times: list[float], max_segments: int = 8,
+                 target_dur_s: float | None = None) -> list[str]:
+    """Cut a video into segments at beat timestamps. Returns list of clip paths.
 
-    # Ensure we have cut points
-    cuts = beat_times[:max_segments + 1] if len(beat_times) > max_segments else beat_times
-    if len(cuts) < 2:
+    Cuts are spaced >= ``min_seg`` apart (rapid-fire cuts feel jarring) and we keep cutting
+    until the cumulative duration reaches ``target_dur_s`` — previously this capped at
+    ``max_segments`` (~15) so ~30s targets produced ~8s reels.
+    """
+    tmpdir = tempfile.mkdtemp(prefix="rf_beatcut_")
+    min_seg = 1.0  # min seconds between cuts (≈ every 2 beats at 120bpm)
+
+    if len(beat_times) < 2:
         return [video_path]
 
-    for i in range(len(cuts) - 1):
-        start, end = cuts[i], cuts[i + 1]
+    # Select cut points: every beat that is >= min_seg after the previous selected one,
+    # stopping once we've covered the target duration.
+    selected = [float(beat_times[0])]
+    for t in beat_times[1:]:
+        t = float(t)
+        if t - selected[-1] >= min_seg:
+            selected.append(t)
+            if target_dur_s and (selected[-1] - selected[0]) >= target_dur_s:
+                break
+    # The segment cap only applies when we're NOT targeting a duration — when target_dur_s is
+    # set, it (plus min_seg) governs how many cuts we make, so we don't stop early at ~8 cuts.
+    if max_segments and target_dur_s is None and len(selected) > max_segments + 1:
+        selected = selected[: max_segments + 1]
+    if len(selected) < 2:
+        return [video_path]
+
+    clips = []
+    for i in range(len(selected) - 1):
+        start, end = selected[i], selected[i + 1]
         if end - start < 0.3:
             continue
         clip_path = os.path.join(tmpdir, f"clip_{i}.mp4")
@@ -87,5 +108,7 @@ def cut_at_beats(video_path: str, beat_times: list[float], max_segments: int = 8
         except Exception:  # noqa: BLE001
             continue
 
-    log.info("beat.cut", segments=len(clips), beats=len(cuts))
+    covered = selected[-1] - selected[0] if len(selected) > 1 else 0.0
+    log.info("beat.cut", segments=len(clips), covered_s=round(covered, 1),
+             target_s=target_dur_s)
     return clips if clips else [video_path]

@@ -256,20 +256,127 @@ app.add_typer(agent_app, name="agent")
 
 @agent_app.command("run")
 def agent_run(
-    dry_run: bool = typer.Option(True, "--dry-run/--no-dry-run"),
+    force: bool = typer.Option(False, "--force", help="Ignore kill-switch/pause/cadence for one cycle."),
 ) -> None:
-    """Run one autonomous cycle: discover trends → download → analyze story → compose → publish."""
-    from reelforge.control.cron import CronScheduler
-    scheduler = CronScheduler()
-    console.print("[bold]Starting autonomous content cycle...[/bold]")
-    result = scheduler.run_cycle(dry_run=dry_run)
-    console.print(f"\n[green]Cycle complete[/green]")
-    if result.get("error"):
-        console.print(f"[red]Error:[/red] {result['error']}")
-    for idea in result.get("ideas", []):
-        console.print(f"  Idea: {idea['mood']} + {idea['source']} → {idea['query']}")
-    if result.get("reel"):
-        console.print(f"  Reel: {result['reel']}")
+    """Run ONE autonomous cycle: pick a fresh trend → generate/mashup reel → publish to YT + IG.
+
+    Respects the [automation] safety knobs (kill-switch, cadence cap, min-gap, pause-on-failure).
+    The launchd schedule calls this several times/day; each call posts at most one reel.
+    """
+    from reelforge.control.automation import AutomationLoop
+
+    result = AutomationLoop().run_cycle(force=force)
+    color = {"published": "green", "skipped": "yellow", "failed": "red"}.get(result["action"], "white")
+    console.print(f"[{color}]{result['action'].upper()}[/{color}]", end="")
+    if result.get("reason"):
+        console.print(f" — {result['reason']}")
+    else:
+        console.print()
+    if result.get("job_id"):
+        console.print(f"  job: {result['job_id']}  platforms: {', '.join(result.get('platforms', []))}")
+
+
+@agent_app.command("status")
+def agent_status() -> None:
+    """Show automation state: cadence, ramp progress, pause status, today's posts."""
+    from reelforge.core.config import load_config
+    from reelforge.tenant.store import get_tenant_store
+
+    s = load_config(); cfg = s.automation
+    ts = get_tenant_store(s)
+    st = ts.get_automation_state("self")
+    cur = int(st.get("current_cadence") or cfg.start_cadence_per_day)
+    console.print("[bold]ReelForge automation[/bold]")
+    console.print(f"  enabled      : {cfg.enabled}")
+    console.print(f"  paused       : {bool(st.get('paused'))}  ({st.get('paused_reason') or '—'})")
+    console.print(f"  cadence      : {cur}/day  (start {cfg.start_cadence_per_day} → target {cfg.target_cadence_per_day})")
+    console.print(f"  clean_days   : {st.get('clean_days', 0)}/{cfg.ramp_clean_days_required} to ramp")
+    console.print(f"  consec fails : {st.get('consecutive_failures', 0)} (pause at {cfg.pause_after_failures})")
+    console.print(f"  next pipeline: {st.get('next_pipeline', 'mashup')}")
+    for plat in ("youtube", "instagram"):
+        console.print(f"  posts today  : {plat}={ts.count_posts_today('self', plat)}")
+
+
+@agent_app.command("pause")
+def agent_pause(reason: str = typer.Option("manual", "--reason")) -> None:
+    """Pause the automation loop (the schedule will skip until resumed)."""
+    from reelforge.core.config import load_config
+    from reelforge.tenant.store import get_tenant_store
+
+    get_tenant_store(load_config()).upsert_automation_state("self", paused=1, paused_reason=reason)
+    console.print("[yellow]⏸  automation paused[/yellow]")
+
+
+@agent_app.command("resume")
+def agent_resume() -> None:
+    """Resume the automation loop and clear the failure counter."""
+    from reelforge.core.config import load_config
+    from reelforge.tenant.store import get_tenant_store
+
+    get_tenant_store(load_config()).upsert_automation_state(
+        "self", paused=0, paused_reason=None, consecutive_failures=0)
+    console.print("[green]▶  automation resumed[/green]")
+
+
+@agent_app.command("retention-sweep")
+def agent_retention_sweep(
+    min_age_hours: int = typer.Option(24, "--min-age-hours"),
+) -> None:
+    """Feedback loop: learn retention from jobs published >min-age-hours ago, updating the channel profile."""
+    from reelforge.control.store import get_job_store
+    from reelforge.core.config import load_config
+    from reelforge.core.types import JobKind, JobState
+    from datetime import datetime, timedelta, timezone
+    from reelforge.control.orchestrator import Orchestrator
+
+    s = load_config()
+    orch = Orchestrator(s)
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=min_age_hours)
+    learned = 0
+    for j in get_job_store(s.paths.db_path).list("self"):
+        if j.state != JobState.COMPLETED or not j.publish_state:
+            continue
+        if j.feedback_report:  # already learned
+            continue
+        if j.updated_at.replace(tzinfo=timezone.utc) < cutoff:
+            try:
+                orch.run_retention_learning(j.job_id)
+                console.print(f"[green]learned[/green] {j.job_id} ({j.kind.value})")
+                learned += 1
+            except Exception as e:  # noqa: BLE001
+                console.print(f"[red]skip[/red] {j.job_id}: {e}")
+    console.print(f"\nRetention sweep done: {learned} job(s) learned.")
+
+
+@agent_app.command("feedback")
+def agent_feedback(
+    text: str = typer.Option("", "--text", "-t", help="Feedback text to record."),
+    reel: str = typer.Option("", "--reel", help="Related reel or job id."),
+    severity: str = typer.Option("medium", "--severity", help="medium | high"),
+    list_fb: bool = typer.Option(False, "--list", help="List all feedback."),
+    do_process: bool = typer.Option(False, "--process", help="Process open feedback into actions."),
+) -> None:
+    """Record, list, or process operator quality feedback (welcome + act on it)."""
+    from reelforge.control.feedback import FeedbackIntake
+
+    fi = FeedbackIntake()
+    if do_process:
+        r = fi.process()
+        console.print(f"[green]Processed[/green] {r['processed']} item(s); "
+                      f"{r['needs_review']} need human review.")
+        return
+    if list_fb:
+        items = fi.ts.list_feedback("self")
+        if not items:
+            console.print("[yellow]No feedback recorded yet.[/yellow]"); return
+        for it in items:
+            console.print(f"  [{it['status']:9}] {it['severity']:6} {it['category']:22} {it['text'][:60]}")
+        return
+    if not text:
+        console.print("[red]Provide --text \"your feedback\" (or --list / --process)[/red]")
+        raise typer.Exit(1)
+    r = fi.add(text, reel_id=reel, severity=severity)
+    console.print(f"[green]Recorded[/green] feedback {r['feedback_id']} → categories: {r['categories']}")
 
 
 @agent_app.command("dashboard")
@@ -292,11 +399,17 @@ def agent_dashboard() -> None:
 
 
 @agent_app.command("install-cron")
-def agent_install_cron() -> None:
-    """Install as a macOS launchd job (runs daily at 10am)."""
+def agent_install_cron(
+    times: str = typer.Option("9,13,18,21", "--times",
+                              help="Comma-separated hours (local) to trigger a cycle each day."),
+    uninstall: bool = typer.Option(False, "--uninstall"),
+) -> None:
+    """Install/uninstall the macOS launchd schedule that triggers `agent run` at spread times."""
     from reelforge.control.cron import CronScheduler
+
     scheduler = CronScheduler()
-    msg = scheduler.install_cron()
+    hours = [int(h) for h in times.split(",") if str(h).strip().isdigit()]
+    msg = scheduler.install_cron(hours=hours, uninstall=uninstall)
     console.print(msg)
 
 

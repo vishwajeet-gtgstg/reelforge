@@ -13,6 +13,7 @@ cloudflared in dev). Until approved, the selector falls back to DryRunPublisher.
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 
 import httpx
@@ -44,6 +45,22 @@ def _graph_post(path: str, *, data: dict, token: str) -> dict:
     if r.status_code >= 400 or "error" in body:
         raise NonRetriableError(f"Instagram API error ({r.status_code}): {body.get('error', body)}")
     return body
+
+
+def _container_status(creation_id: str, *, token: str) -> str | None:
+    """Poll a media container's processing status_code (IN_PROGRESS/FINISHED/ERROR).
+
+    Indirection so tests can monkeypatch the Meta API call without waiting on the
+    real server-side processing delay.
+    """
+    try:
+        return httpx.get(
+            f"{GRAPH_BASE}/{creation_id}",
+            params={"fields": "status_code", "access_token": token},
+            timeout=30,
+        ).json().get("status_code")
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _approved_connection(store, tenant_id: str):
@@ -109,6 +126,27 @@ class InstagramPublisher:
         creation_id = step1.get("id")
         if not creation_id:
             raise NonRetriableError(f"Instagram did not return a creation_id: {step1}")
+
+        # Meta processes the video server-side after container creation. We must poll
+        # the container's status_code until it is FINISHED before calling media_publish,
+        # else it fails with "Media ID is not available" (OAuthException code 9007 /
+        # subcode 2207027, "media is not ready to publish, please wait a moment").
+        status = None
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            status = _container_status(creation_id, token=page_token)
+            log.info("instagram.container_status", creation_id=creation_id, status=status)
+            if status == "FINISHED":
+                break
+            if status == "ERROR":
+                raise NonRetriableError(
+                    f"Instagram container processing failed: {creation_id} (status=ERROR)"
+                )
+            time.sleep(5)
+        else:
+            raise NonRetriableError(
+                f"Instagram container did not finish processing in time: {creation_id}"
+            )
 
         step2 = _graph_post(f"/{ig_user_id}/media_publish", data={"creation_id": creation_id}, token=page_token)
         media_id = step2.get("id")

@@ -76,6 +76,25 @@ class TenantStore:
                     channel_id TEXT PRIMARY KEY, tenant_id TEXT, version INTEGER,
                     profile TEXT, trained_at TEXT
                 );
+                CREATE TABLE IF NOT EXISTS posted_trends (
+                    tenant_id TEXT, trend_key TEXT, pipeline TEXT, combo TEXT,
+                    job_id TEXT, posted_at TEXT,
+                    PRIMARY KEY (tenant_id, trend_key)
+                );
+                CREATE INDEX IF NOT EXISTS idx_posted_trends_tenant ON posted_trends(tenant_id);
+                CREATE TABLE IF NOT EXISTS automation_state (
+                    tenant_id TEXT PRIMARY KEY, current_cadence INTEGER,
+                    clean_days INTEGER, consecutive_failures INTEGER,
+                    paused INTEGER, paused_reason TEXT, last_cycle_at TEXT,
+                    last_success_at TEXT, next_pipeline TEXT, combo_index INTEGER,
+                    updated_at TEXT
+                );
+                CREATE TABLE IF NOT EXISTS feedback (
+                    feedback_id TEXT PRIMARY KEY, tenant_id TEXT, reel_id TEXT,
+                    text TEXT, category TEXT, severity TEXT, status TEXT,
+                    action_taken TEXT, created_at TEXT, processed_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_feedback_tenant ON feedback(tenant_id);
                 """
             )
 
@@ -247,6 +266,93 @@ class TenantStore:
                  profile.version, profile.model_dump_json(),
                  (profile.updated_at.isoformat() if profile.updated_at else datetime.now(timezone.utc).isoformat())),
             )
+
+    # --- posted trends (automation trend-dedup / variety) ----------------- #
+    def record_posted_trend(self, *, tenant_id: str, trend_key: str, pipeline: str,
+                            combo: str, job_id: str) -> None:
+        with _LOCK, self._conn:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO posted_trends VALUES (?,?,?,?,?,?)",
+                (tenant_id, trend_key, pipeline, combo, job_id,
+                 datetime.now(timezone.utc).isoformat()),
+            )
+
+    def is_trend_posted(self, tenant_id: str, trend_key: str, since_iso: str | None = None) -> bool:
+        if since_iso is None:
+            row = self._conn.execute(
+                "SELECT 1 FROM posted_trends WHERE tenant_id=? AND trend_key=? LIMIT 1",
+                (tenant_id, trend_key),
+            ).fetchone()
+        else:
+            row = self._conn.execute(
+                "SELECT 1 FROM posted_trends WHERE tenant_id=? AND trend_key=? AND posted_at>=? LIMIT 1",
+                (tenant_id, trend_key, since_iso),
+            ).fetchone()
+        return row is not None
+
+    def posted_today(self, tenant_id: str) -> int:
+        """Distinct trends posted in the last 24h (variety / soft-dedup signal)."""
+        since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+        row = self._conn.execute(
+            "SELECT COUNT(*) c FROM posted_trends WHERE tenant_id=? AND posted_at>=?",
+            (tenant_id, since),
+        ).fetchone()
+        return int(row["c"] if row else 0)
+
+    # --- automation state (ramp / pause / pipeline rotation) -------------- #
+    def get_automation_state(self, tenant_id: str) -> dict:
+        row = self._conn.execute(
+            "SELECT * FROM automation_state WHERE tenant_id=?", (tenant_id,)
+        ).fetchone()
+        if not row:
+            return {}
+        return {k: row[k] for k in row.keys()}
+
+    def upsert_automation_state(self, tenant_id: str, **fields) -> None:
+        fields["tenant_id"] = tenant_id
+        fields.setdefault("updated_at", datetime.now(timezone.utc).isoformat())
+        cols = list(fields.keys())
+        placeholders = ",".join("?" for _ in cols)
+        with _LOCK, self._conn:
+            self._conn.execute(
+                f"INSERT OR REPLACE INTO automation_state ({','.join(cols)}) VALUES ({placeholders})",
+                tuple(fields[c] for c in cols),
+            )
+
+    # --- qualitative feedback (quality complaints / praise from the operator) ---------- #
+    def add_feedback(self, *, tenant_id: str, text: str, category: str = "uncategorized",
+                     severity: str = "medium", reel_id: str = "") -> str:
+        from reelforge.core.ids import new_id
+
+        fid = new_id("fb")
+        with _LOCK, self._conn:
+            self._conn.execute(
+                "INSERT INTO feedback VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (fid, tenant_id, reel_id, text, category, severity, "open", "",
+                 datetime.now(timezone.utc).isoformat(), None),
+            )
+        return fid
+
+    def list_feedback(self, tenant_id: str, status: str | None = None) -> list[dict]:
+        if status:
+            rows = self._conn.execute(
+                "SELECT * FROM feedback WHERE tenant_id=? AND status=? ORDER BY created_at DESC",
+                (tenant_id, status),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM feedback WHERE tenant_id=? ORDER BY created_at DESC", (tenant_id,),
+            ).fetchall()
+        return [{k: r[k] for k in r.keys()} for r in rows]
+
+    def update_feedback(self, feedback_id: str, *, status: str, action_taken: str) -> None:
+        with _LOCK, self._conn:
+            self._conn.execute(
+                "UPDATE feedback SET status=?, action_taken=?, processed_at=? WHERE feedback_id=?",
+                (status, action_taken, datetime.now(timezone.utc).isoformat(), feedback_id),
+            )
+
+
 
 
 _DEFAULT: TenantStore | None = None

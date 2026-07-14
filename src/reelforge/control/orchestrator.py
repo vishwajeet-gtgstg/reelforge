@@ -613,7 +613,16 @@ class Orchestrator:
                         from reelforge.render.beat_sync import analyze_beats_from_url
                         beat_info = analyze_beats_from_url(track.preview_url)
                     else:
-                        beat_info = BeatInfo(tempo=90, beat_times=[0.5 * i for i in range(20)])
+                        # No usable preview (Last.fm gives none): synthesize a tempo grid
+                        # spanning the TARGET duration so cut_at_beats covers the full reel.
+                        # The old 20-beat/9.5s fallback capped mashups at ~8s.
+                        import math
+                        bpm = float(getattr(track, "bpm", None) or 90)
+                        target_s = (job.generate_prefs.target_duration_ms or 30000) / 1000.0
+                        beat_step = 60.0 / bpm
+                        n = max(8, int(math.ceil(target_s / beat_step)) + 1)
+                        beat_info = BeatInfo(
+                            tempo=bpm, beat_times=[round(beat_step * i, 3) for i in range(n)])
                     job.beat_info = beat_info.model_dump(mode="json")
                     # Build captions from mood examples
                     if mood_config:
@@ -712,18 +721,56 @@ class Orchestrator:
         log.info("mashup_job.completed", job_id=job.job_id, mood=job.mood, reels=len(job.reels))
         return job
 
+    def _best_conns(self, tenant_id: str) -> dict:
+        """One connection per platform, preferring ACTIVE+approved (else ACTIVE, else any).
+
+        Tenants accumulate duplicate connections across re-auths; the old `{platform: c}`
+        dict kept the *last* one, which could be a PENDING connection and silently route IG
+        to the DryRunPublisher. This makes the choice deterministic and correct.
+        """
+        from reelforge.tenant.models import ConnStatus
+
+        by_plat: dict[str, list] = {}
+        for c in self.tenant_store.list_connections(tenant_id):
+            by_plat.setdefault(c.platform, []).append(c)
+        out = {}
+        for plat, cs in by_plat.items():
+            for pred in (
+                lambda c: c.status == ConnStatus.ACTIVE and c.app_review_state == "approved",
+                lambda c: c.status == ConnStatus.ACTIVE,
+                lambda c: True,
+            ):
+                chosen = next((c for c in cs if pred(c)), None)
+                if chosen:
+                    out[plat] = chosen
+                    break
+        return out
+
     def _publish_generate(self, ctx: StepContext, job: Job, script: Script) -> list[PublishState]:
         from reelforge.publish.copywriting import fallback_copy, generate_copy
         from reelforge.providers.base import Capability
 
         states: list[PublishState] = []
-        conns = {c.platform: c for c in self.tenant_store.list_connections(job.tenant_id)}
+        conns = self._best_conns(job.tenant_id)
         llm = ctx.registry.get(Capability.LLM)
         hook_txt = script.hook
         body_txt = script.full_text
         copy = generate_copy(llm, body=body_txt, hook=hook_txt) or fallback_copy(hook_txt, body_txt)
         for reel in job.reels:
             m = reel.manifest
+            # Guard: never publish a placeholder/invalid reel in REAL mode. In dry-run the
+            # DryRunPublisher is expected to handle stubs, so we don't block them there.
+            if not ctx.settings.safety.dry_run:
+                try:
+                    size = ctx.assets.get_local(reel.asset_id, job.tenant_id).stat().st_size
+                except Exception:  # noqa: BLE001
+                    size = 0
+                if size < 50_000:
+                    log.error("publish.invalid_reel", asset=reel.asset_id[:12], size=size)
+                    for platform in job.prefs.target_platforms:
+                        states.append(PublishState(reel_id=reel.reel_id, platform=platform,
+                                                   status="skipped", detail=f"invalid/placeholder reel ({size}B)"))
+                    continue
             for platform in job.prefs.target_platforms:
                 reel_ref = AssetRef(
                     asset_id=reel.asset_id, tenant_id=job.tenant_id, kind="reel", mime="video/mp4",
@@ -766,7 +813,7 @@ class Orchestrator:
         from reelforge.providers.base import Capability
 
         states: list[PublishState] = []
-        conns = {c.platform: c for c in self.tenant_store.list_connections(job.tenant_id)}
+        conns = self._best_conns(job.tenant_id)
         llm = ctx.registry.get(Capability.LLM)
         for reel in job.reels:
             sc = next((s for s in scored if s.clip_id == reel.clip_id), None)

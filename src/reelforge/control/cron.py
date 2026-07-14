@@ -179,21 +179,53 @@ class CronScheduler:
                 })
         return engine.dashboard(experiments)
 
-    def install_cron(self, time: str = "0 10 * * *") -> str:
-        """Install as a macOS launchd job (runs daily)."""
+    def install_cron(self, hours: list[int] | None = None, uninstall: bool = False) -> str:
+        """Install (or uninstall) the macOS launchd schedule triggering `agent run`.
+
+        Multiple hours → multiple StartCalendarInterval entries (spread triggers/day). The
+        AutomationLoop's own cadence cap still bounds total posts/day, so frequency here only
+        raises the *opportunity* to post, never the cap. Actually loads the agent (bootout then
+        bootstrap) so it takes effect immediately.
+        """
         import plistlib
+        import shutil
+
+        label = "com.reelforge.agent"
         launch_dir = os.path.expanduser("~/Library/LaunchAgents")
         os.makedirs(launch_dir, exist_ok=True)
-        plist_path = os.path.join(launch_dir, "com.reelforge.agent.plist")
-        project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        plist_path = os.path.join(launch_dir, f"{label}.plist")
+        # project root = parents[2] of this file (src/reelforge/control/cron.py)
+        project_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+        # Always bootout an existing agent first (no-op if absent).
+        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{label}"],
+                       capture_output=True)
+        if uninstall:
+            if os.path.exists(plist_path):
+                os.remove(plist_path)
+            return f"Uninstalled: {plist_path}"
+
+        hours = hours or [9, 13, 18, 21]
+        # Jitter each trigger ±25 min via a randomized Minute so posts aren't clockwork.
+        start_intervals = [{"Hour": h, "Minute": int(15 + (h * 7) % 30)} for h in hours]
+        venv_python = shutil.which("python") or f"{project_dir}/.venv/bin/python"
         plist = {
-            "Label": "com.reelforge.agent",
+            "Label": label,
             "ProgramArguments": ["/bin/bash", "-c",
-                f"cd {project_dir} && /Users/gtgstg/reelforge/.venv/bin/python -m reelforge.cli.main agent run"],
-            "StartCalendarInterval": {"Hour": 10, "Minute": 0},
+                f"cd {project_dir} && {venv_python} -m reelforge.cli.main agent run"],
+            "StartCalendarInterval": start_intervals,
             "StandardOutPath": "/tmp/reelforge_cron.log",
             "StandardErrorPath": "/tmp/reelforge_cron.log",
+            "RunAtLoad": False,
         }
         with open(plist_path, "wb") as f:
             plistlib.dump(plist, f)
-        return f"Installed: {plist_path}\nRun: launchctl load {plist_path}\nLog: /tmp/reelforge_cron.log"
+        # Load it (bootstrap = load + start on next interval).
+        loaded = subprocess.run(
+            ["launchctl", "bootstrap", f"gui/{os.getuid()}", plist_path],
+            capture_output=True)
+        status = "loaded" if loaded.returncode == 0 else f"load rc={loaded.returncode} ({loaded.stderr.decode().strip()})"
+        return (f"Installed: {plist_path}  [{status}]\n"
+                f"Triggers daily at (local): {[f'{h:02d}:00' for h in hours]}\n"
+                f"Log: /tmp/reelforge_cron.log\n"
+                f"Manage: reelforge agent status | pause | resume")

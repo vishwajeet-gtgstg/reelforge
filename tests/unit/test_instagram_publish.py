@@ -80,6 +80,8 @@ def test_instagram_publish_mocked_2step(monkeypatch):
         return {"id": "creation_1"} if "/media" == path or path.endswith("/media") else {"id": "media_123"}
 
     monkeypatch.setattr(igmod, "_graph_post", fake_graph)
+    # Container finishes processing immediately in the test (no real server-side delay).
+    monkeypatch.setattr(igmod, "_container_status", lambda creation_id, *, token: "FINISHED")
 
     result = InstagramPublisher().publish(_ig_post(), tenant_id="self")
     assert result.external_id == "media_123"

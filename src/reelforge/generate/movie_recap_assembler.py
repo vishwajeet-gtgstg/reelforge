@@ -124,8 +124,7 @@ class MovieRecapAssembler:
                     ["ffmpeg", "-y", "-loglevel", "error",
                      "-ss", f"{start:.1f}", "-to", f"{end:.1f}",
                      "-i", movie_path,
-                     "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=increase,"
-                            f"crop={REEL_W}:{REEL_H}",
+                     "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=decrease,setsar=1",
                      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24",
                      "-an", clip],
                     check=True, timeout=60)
@@ -207,7 +206,7 @@ class MovieRecapAssembler:
                      f"[1:a]{LUFS}[vo];[2:a]volume=0.15,aloop=loop=-1:size=2e9[m];"
                      f"[vo][m]amix=inputs=2:duration=first:dropout_transition=0[a]",
                      "-map", "0:v", "-map", "[a]",
-                     "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=increase,crop={REEL_W}:{REEL_H}{color}",
+                     "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=decrease,setsar=1{color}",
                      "-c:v", "libx264", "-pix_fmt", "yuv420p",
                      "-c:a", "aac", "-b:a", "128k", "-t", f"{duration_s:.1f}", tmp.name],
                     check=True, timeout=120)
@@ -217,7 +216,7 @@ class MovieRecapAssembler:
                      "-i", video, "-i", vo_path,
                      "-filter_complex", f"[1:a]{LUFS}[a]",
                      "-map", "0:v", "-map", "[a]",
-                     "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=increase,crop={REEL_W}:{REEL_H}{color}",
+                     "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=decrease,setsar=1{color}",
                      "-c:v", "libx264", "-pix_fmt", "yuv420p",
                      "-c:a", "aac", "-b:a", "128k", "-shortest", tmp.name],
                     check=True, timeout=120)
@@ -225,7 +224,7 @@ class MovieRecapAssembler:
                 # No VO, no music — just the video with color grade
                 subprocess.run(
                     ["ffmpeg", "-y", "-loglevel", "error", "-i", video,
-                     "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=increase,crop={REEL_W}:{REEL_H}{color}",
+                     "-vf", f"scale={REEL_W}:{REEL_H}:force_original_aspect_ratio=decrease,setsar=1{color}",
                      "-c:v", "libx264", "-pix_fmt", "yuv420p",
                      "-t", f"{duration_s:.1f}", tmp.name],
                     check=True, timeout=120)

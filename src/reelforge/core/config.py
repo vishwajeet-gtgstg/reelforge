@@ -93,6 +93,30 @@ class HostedSettings(BaseModel):
     webhook_base_url: str = ""   # G5; empty => G1 blocking poll
 
 
+class AutomationSettings(BaseModel):
+    """Autonomous daily-loop knobs (control/automation.py).
+
+    Conservative by default: the loop starts at `start_cadence_per_day`, ramps toward
+    `target_cadence_per_day` only after `ramp_clean_days_required` consecutive clean days,
+    and auto-pauses after `pause_after_failures` failures in a row (or any restriction-
+    signal error). Tuned to avoid re-triggering platform automation flags.
+    """
+    enabled: bool = True                 # master kill-switch (env: REELFORGE__AUTOMATION__ENABLED)
+    start_cadence_per_day: int = 2       # posts/day at ramp start
+    target_cadence_per_day: int = 6      # posts/day ramp goal
+    ramp_clean_days_required: int = 7    # clean days before +cadence_increment
+    cadence_increment: int = 1           # +posts/day per clean window
+    min_gap_minutes: int = 90            # human-like spacing the loop enforces between cycles
+    jitter_minutes: int = 25             # random timing jitter added per cycle
+    pause_after_failures: int = 3        # consecutive failures before auto-pause
+    content_mix: str = "alternate"       # alternate | mashup | generate
+    cloudflared_bin: str = "cloudflared"
+    fileserver_port: int = 7099
+    # Channel branding hook: written as a prominent overlay AND spoken (TTS) at the start of
+    # every reel, so the catchphrase repeats and builds brand recall. Empty = off.
+    hook_text: str = ""
+
+
 class GenerateSettings(BaseModel):
     enabled: bool = True
     # Master switch for PAID / requires_opt_in generation providers. False (default) =>
@@ -119,6 +143,7 @@ class Settings(BaseSettings):
     providers: ProvidersSettings = ProvidersSettings()
     fileserver: FileserverSettings = FileserverSettings()
     generate: GenerateSettings = GenerateSettings()
+    automation: AutomationSettings = AutomationSettings()
     profile: str = "dryrun"
 
 
@@ -190,10 +215,13 @@ def load_config(
         config_dir = Path(os.environ.get("REELFORGE_CONFIG_DIR", "./config"))
     config_dir = Path(config_dir)
 
+    # Load .env FIRST so REELFORGE_PROFILE and REELFORGE__* keys defined there are visible
+    # before we pick the profile and collect env overrides (otherwise a profile set in .env
+    # is silently ignored — the profile was read before .env was parsed).
+    _load_dotenv()
+
     if profile is None:
         profile = os.environ.get("REELFORGE_PROFILE", "dryrun")
-
-    _load_dotenv()  # populate os.environ from .env before reading overrides
 
     merged: dict[str, Any] = {"profile": profile}
     merged = _deep_merge(merged, _read_toml(config_dir / "base.toml"))
