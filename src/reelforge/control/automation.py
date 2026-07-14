@@ -136,6 +136,8 @@ class AutomationLoop:
     # Seams (overridable in tests) --------------------------------------- #
     def _run_job(self, pipeline: str, combo: str):
         """Create + process one job. Overridable seam for tests."""
+        if pipeline == "recap":
+            return self._run_recap(combo)
         from reelforge.control.orchestrator import CreateGenerateJobRequest, CreateMoodMashupRequest
         from reelforge.core.ids import new_id
 
@@ -152,6 +154,75 @@ class AutomationLoop:
                                            idempotency_key=key)
             job = self.orch.create_generate_job(req)
         return self.orch.process(job)
+
+    def _run_recap(self, combo: str):
+        """Movie-recap pipeline: pick a movie → ASR → LLM story analysis → TTS narration → HD reel → publish."""
+        from types import SimpleNamespace
+
+        from reelforge.agents.base import StepContext
+        from reelforge.core.ids import new_id
+        from reelforge.core.types import AssetRef, PublishRequest, Snippet
+        from reelforge.data.store import get_asset_store
+        from reelforge.generate.movie_analyzer import MovieAnalyzer
+        from reelforge.generate.movie_recap_assembler import MovieRecapAssembler
+        from reelforge.generate.mood_loader import load_mood
+        from reelforge.publish.instagram import InstagramPublisher
+        from reelforge.publish.youtube import YouTubePublisher
+        from reelforge.providers.base import Capability
+        from reelforge.providers.registry import get_registry
+
+        movie_path = self._pick_movie()
+        if not movie_path:
+            raise RuntimeError("no fresh movie in data/source_videos/ to recap")
+
+        ctx = StepContext(
+            registry=get_registry(self.settings, tenant_id="self"),
+            assets=get_asset_store(), settings=self.settings, tenant_id="self",
+            job_id=f"recap_{new_id('k')}", tenant_store=self.ts,
+        )
+        movie_ref = ctx.assets.put(movie_path, tenant_id="self", kind="video",
+                                   mime="video/mp4", original_name=os.path.basename(movie_path))
+        movie_local = str(ctx.assets.get_local(movie_ref.asset_id, "self"))
+        asr = ctx.registry.get(Capability.ASR)
+        transcript = asr.transcribe(movie_ref, lang_hint="hi")
+        analysis = MovieAnalyzer().analyze(ctx, transcript, mood=combo, target_duration_s=30.0)
+        reel_ref, manifest = MovieRecapAssembler().assemble(
+            ctx, movie_local, analysis, load_mood(combo))
+
+        # Publish to both platforms
+        hook = analysis.get("hook", "")[:80]
+        states = []
+        for plat in ("youtube", "instagram"):
+            rr = AssetRef(
+                asset_id=reel_ref.asset_id, tenant_id="self", kind="reel", mime="video/mp4",
+                width=1080, height=1920, duration_ms=manifest.duration_ms,
+                uri=(ctx.assets.signed_url(reel_ref.asset_id, tenant_id="self", public=True)
+                     if plat == "instagram" else f"asset://{reel_ref.asset_id}"),
+            )
+            post = PublishRequest(reel_ref=rr, snippet=Snippet(title=hook, tags=["recap", combo]),
+                                  platform=plat, privacy="public", hook=hook)
+            try:
+                result = (YouTubePublisher() if plat == "youtube"
+                          else InstagramPublisher()).publish(post, tenant_id="self")
+                states.append(SimpleNamespace(platform=plat, status=result.status))
+            except Exception as e:  # noqa: BLE001
+                states.append(SimpleNamespace(platform=plat, status="failed"))
+                log.warning("recap.publish_failed", platform=plat, error=str(e)[:200])
+
+        return SimpleNamespace(job_id=ctx.job_id, state=SimpleNamespace(value="completed"),
+                               publish_state=states)
+
+    def _pick_movie(self) -> str | None:
+        """Pick a movie from data/source_videos/ not recapped in the last 30 days."""
+        import glob
+
+        since = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+        d = str(self.settings.paths.data_dir / "source_videos")
+        for m in sorted(glob.glob(os.path.join(d, "*.mp4"))):
+            key = f"recap:{os.path.basename(m)}"
+            if not self.ts.is_trend_posted("self", key, since_iso=since):
+                return m
+        return None
 
     def _jitter_sleep(self) -> None:
         """Random human-like delay before the heavy work. Overridable seam."""
@@ -172,16 +243,15 @@ class AutomationLoop:
             trend_key = f"{pipeline}:{combo}:{today}"
             if not self.ts.is_trend_posted("self", trend_key, since_iso=since):
                 state["combo_index"] = idx + 1
-                state["next_pipeline"] = "generate" if pipeline == "mashup" else "mashup"
+                state["next_pipeline"] = {"mashup": "generate", "generate": "recap",
+                                          "recap": "mashup"}.get(pipeline, "mashup")
                 return pipeline, combo, trend_key
             idx += 1; tried += 1
         return None
 
     def _pipeline_for(self, mix: str, state: dict) -> str:
-        if mix == "mashup":
-            return "mashup"
-        if mix == "generate":
-            return "generate"
+        if mix in ("mashup", "generate", "recap"):
+            return mix
         return state.get("next_pipeline") or "mashup"  # alternate
 
     def _channel_id(self) -> str:
