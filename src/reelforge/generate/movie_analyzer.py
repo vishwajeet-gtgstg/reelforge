@@ -95,12 +95,46 @@ class MovieAnalyzer:
                     },
                 },
             )
+            result = self._ground_moments(result, transcript)
             log.info("movie.analyzed", moments=len(result.get("moments", [])),
                      hook=result.get("hook", "")[:50])
             return result
         except Exception as e:  # noqa: BLE001
             log.warning("movie.llm_failed", error=str(e), fallback="heuristic")
             return self._heuristic_analysis(transcript, mood, target_duration_s)
+
+    def _ground_moments(self, result: dict, transcript: Transcript) -> dict:
+        """Snap the LLM's moment timestamps to valid, spread positions over the video.
+
+        The LLM often hallucinates near-zero or identical timestamps (e.g. [0s-0s], [1s-1s]).
+        We KEEP its narration but ground the cut points so each moment lands on a real,
+        distinct part of the video — otherwise every clip cuts from the first second.
+        """
+        segs = transcript.segments
+        if not segs:
+            return result
+        duration = (segs[-1].end_ms or segs[-1].start_ms) / 1000.0
+        moments = result.get("moments", [])
+        n = len(moments)
+        if not n or duration <= 1:
+            return result
+
+        degenerate = any(
+            (float(m.get("end_s", 0)) - float(m.get("start_s", 0))) < 0.5
+            for m in moments
+        )
+        if degenerate:
+            clip_len = min(3.0, max(1.0, duration / n))
+            for i, m in enumerate(moments):
+                start = duration * i / n
+                m["start_s"] = round(start, 1)
+                m["end_s"] = round(min(start + clip_len, duration), 1)
+        else:
+            for m in moments:
+                s = max(0.0, min(float(m.get("start_s", 0)), duration - 1))
+                e = max(s + 1.0, min(float(m.get("end_s", s + 3)), duration))
+                m["start_s"], m["end_s"] = round(s, 1), round(e, 1)
+        return result
 
     def _summarize_transcript(self, transcript: Transcript, max_segments: int = 40) -> str:
         """Compact the transcript into a summary the LLM can process (not the full thing)."""

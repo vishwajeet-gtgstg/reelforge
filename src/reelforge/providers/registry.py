@@ -65,6 +65,7 @@ def _register_dryrun() -> None:
 def _register_real() -> None:
     for mod in (
         "reelforge.providers.asr_faster_whisper",
+        "reelforge.providers.asr_groq",
         "reelforge.providers.vision_opencv",
         "reelforge.providers.llm_openai_compat",
         "reelforge.providers.diarization_pyannote",

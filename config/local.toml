@@ -16,7 +16,7 @@ disk_watermark_gb = 20
 
 [providers]
 dryrun_all = false    # use the per-capability settings below
-asr = "faster-whisper"   # Phase 1.1 — real ASR (faster-whisper, CPU int8, no torch)
+asr = "groq_whisper"   # Groq whisper-large-v3 (best Hindi; local faster-whisper garbles it)
 diarization = "pyannote"   # Phase 1.2 — real speaker diarization (pyannote community-1; needs HF_TOKEN)
 active_speaker = "opencv"  # Phase 2.1 — real face tracking -> reframe hint (no torch)
 vision = "opencv"       # Phase 2.1 — real shot detection (opencv)
@@ -30,7 +30,7 @@ avatar = "fal_sadtalker"  # G2 — budget avatar ($0.07/run); -> "fal_omnihuman"
 
 # faster-whisper tuning (safe defaults for 16GB; bump to large-v3 on a GPU box)
 [providers.asr_faster_whisper]
-model = "small"        # tiny|base|small|medium|large-v3
+model = "medium"       # tiny|base|small|medium|large-v3 (medium for coherent Hindi; small garbles it)
 device = "cpu"         # cpu (int8) is safest on M3; "auto" may pick MPS
 compute_type = "int8"
 # language: omit to auto-detect (TOML has no null)
@@ -39,6 +39,8 @@ compute_type = "int8"
 # hosted tier, override via env: REELFORGE__PROVIDERS__LLM__BASE_URL / __API_KEY / __MODEL
 # e.g. Groq: base_url=https://api.groq.com/openai/v1  model=llama-3.1-8b-instant  api_key=$GROQ_KEY
 [providers.llm_openai_compat]
-model = "qwen2.5:7b"     # pull with: ollama pull qwen2.5:7b
+base_url = "https://api.groq.com/openai/v1"   # Groq free tier (was Ollama local)
+api_key = "$GROQ_KEY"                          # $ENV ref -> resolved at runtime (secret stays out)
+model = "llama-3.3-70b-versatile"             # 70b for coherent Hindi narration (was qwen2.5:7b)
 embed_model = "nomic-embed-text"
-timeout = 60.0
+timeout = 90.0

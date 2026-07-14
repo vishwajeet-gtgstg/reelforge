@@ -18,8 +18,8 @@ from reelforge.tenant.store import get_tenant_store
 from reelforge.data.store import get_asset_store
 from reelforge.providers.base import Capability
 
-MOVIE = "tests/golden/your_video.mp4"
-MOOD = "motivational"
+MOVIE = os.environ.get("RECAP_MOVIE", "data/source_videos/k3g_scene.mp4")
+MOOD = os.environ.get("RECAP_MOOD", "sad")
 
 print(f"=== Movie Recap Demo: {MOVIE} (mood: {MOOD}) ===")
 

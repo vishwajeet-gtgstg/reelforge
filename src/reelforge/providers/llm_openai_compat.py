@@ -31,6 +31,13 @@ _DEFAULTS = {
 }
 
 
+def _resolve_env(v):
+    """Expand a leading ``$VAR`` reference to its env value (keeps secrets out of TOML)."""
+    if isinstance(v, str) and v.startswith("$"):
+        return os.environ.get(v[1:], v)
+    return v
+
+
 @provider(ProviderMeta(
     name="openai_compat", capability=Capability.LLM, license=License.MIT, tier=Tier.LOCAL,
     cost_usd_per_call_max=0.0, timeout_seconds=90, max_concurrency=2,
@@ -47,9 +54,10 @@ class OpenAICompatLLM:
         cfg["base_url"] = os.environ.get("REELFORGE__PROVIDERS__LLM__BASE_URL", cfg.get("base_url", _DEFAULTS["base_url"]))
         cfg["api_key"] = os.environ.get("REELFORGE__PROVIDERS__LLM__API_KEY", cfg.get("api_key", _DEFAULTS["api_key"]))
         cfg["model"] = os.environ.get("REELFORGE__PROVIDERS__LLM__MODEL", cfg.get("model", _DEFAULTS["model"]))
-        self.base_url = cfg["base_url"]
-        self.api_key = cfg["api_key"]
-        self.model = cfg["model"]
+        # Resolve "$ENV" references so secrets stay out of TOML (e.g. api_key = "$GROQ_KEY").
+        self.base_url = _resolve_env(cfg["base_url"])
+        self.api_key = _resolve_env(cfg["api_key"])
+        self.model = _resolve_env(cfg["model"])
         self.embed_model = cfg.get("embed_model", _DEFAULTS["embed_model"])
         self.timeout = float(cfg.get("timeout", _DEFAULTS["timeout"]))
         self.tenant_id = tenant_id
