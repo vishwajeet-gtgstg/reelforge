@@ -16,6 +16,16 @@ data/assets/
 data/db/
 data/fileserver_public/
 data/jobs/
+# Runtime state / generated media / PII (regenerable, never commit)
+data/audit_campaign/
+data/avatars/
+data/proto_avatar/
+data/whatsapp_session/
+data/whatsapp_status.png
+data/yt_direct_token.json
+data/yt_uploads.jsonl
+data/outreach_history.json
+data/**/*token*.json
 *.db
 *.db-journal
 *.sqlite
