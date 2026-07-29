@@ -406,7 +406,7 @@ class Orchestrator:
             log.info("job.step.start", step=step, job_id=job.job_id)
             try:
                 if step == "trend_research":
-                    trend = self.trend.run(ctx, job.generate_prefs.niche, job.channel_id)
+                    trend = self.trend.run(ctx, job.generate_prefs.trend_topic or job.generate_prefs.niche, job.channel_id)
                     job.trend_signals = trend.model_dump(mode="json")
 
                 elif step == "script":
@@ -464,7 +464,8 @@ class Orchestrator:
                         for i, scene in enumerate(scenes):
                             log.info("scene_render.start", scene=i, type=scene.scene_type.value,
                                      char=scene.character_name[:20])
-                            clip = renderer.render(ctx, scene, voice_id=voice_id)
+                            clip = renderer.render(ctx, scene, voice_id=voice_id,
+                                                   scene_visual=job.generate_prefs.scene_visual)
                             clip.scene_index = i
                             scene_clips.append(clip)
                     job.scene_clips = [c.model_dump(mode="json") for c in scene_clips]

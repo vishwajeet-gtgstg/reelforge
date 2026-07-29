@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kre8on — AI Visibility Audit</title>
+<style>
+  :root{
+    --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb;
+    --brand:#2563eb; --soft:#eff6ff; --red:#dc2626; --redbg:#fee2e2;
+    --green:#16a34a; --amber:#b45309; --amberbg:#fffbeb;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--ink); background:#eef1f5; line-height:1.6;
+    width:1920px; height:1080px; overflow:hidden; display:flex; align-items:center; justify-content:center;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page{
+    width:1500px; background:#fff; border-radius:18px; padding:64px 84px;
+    box-shadow:0 30px 80px rgba(15,23,42,.18); border:1px solid #e5e7eb; position:relative;
+  }
+  .sample{position:absolute; top:22px; left:50%; transform:translateX(-50%); background:#fef3c7; color:#92400e;
+    font-size:13px; padding:6px 16px; border-radius:6px; font-weight:600}
+  .brand-row{display:flex; justify-content:space-between; align-items:baseline; margin-top:18px}
+  .brand{font-weight:800; font-size:42px; letter-spacing:-.5px}
+  .brand .dot{color:var(--brand)}
+  .kicker{font-size:16px; color:var(--muted); text-transform:uppercase; letter-spacing:2px; font-weight:700}
+  .rule{height:4px; width:72px; background:var(--brand); border-radius:4px; margin:18px 0 30px}
+  .for{font-size:18px; color:var(--muted)}
+  .for b{color:var(--ink); font-size:26px; display:block; margin-bottom:2px}
+  .dated{font-size:15px; color:var(--muted); margin-top:6px; margin-bottom:42px}
+
+  /* two columns */
+  .cols{display:flex; gap:64px; align-items:flex-start}
+  .col-l{width:560px; flex:none}
+  .col-r{flex:1; min-width:0}
+
+  /* score */
+  .score{display:flex; flex-direction:column; align-items:center; gap:18px}
+  .ring{position:relative; width:260px; height:260px; border-radius:50%;
+    background:conic-gradient(var(--red) 0 0%, var(--redbg) 0% 100%);
+    display:flex; align-items:center; justify-content:center; transition:none}
+  .ring::after{content:""; position:absolute; inset:22px; background:#fff; border-radius:50%}
+  .ring .n{position:relative; z-index:1; text-align:center}
+  .ring .n b{font-size:84px; line-height:1; display:block; color:var(--red); font-weight:800}
+  .ring .n span{font-size:16px; color:var(--muted)}
+  .scap{font-size:18px; text-align:center; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.08em}
+  .sverdict{font-size:18px; color:var(--red); font-weight:700; text-align:center}
+
+  /* engines */
+  .eng{margin-top:8px}
+  .eng h3{font-size:20px; margin-bottom:14px}
+  .dots{display:flex; gap:14px; align-items:center}
+  .dotbox{text-align:center}
+  .dotbox .d{width:40px; height:40px; border-radius:50%; background:#e5e7eb; margin:0 auto 6px; transition:background .3s}
+  .dotbox.on .d{background:var(--green)}
+  .dotbox .l{font-size:13px; color:var(--muted)}
+  .eng-note{font-size:17px; color:var(--muted); margin-top:14px}
+  .eng-note b{color:var(--red)}
+
+  /* chat */
+  .col-r h2{font-size:24px; margin-bottom:8px}
+  .col-r .lead{color:var(--muted); font-size:17px; margin-bottom:16px}
+  .chat{background:#f9fafb; border:1px solid var(--line); border-radius:16px; padding:24px}
+  .msg{max-width:88%; padding:14px 18px; border-radius:16px; font-size:19px; margin-bottom:12px; line-height:1.5}
+  .msg.patient{margin-left:auto; background:var(--brand); color:#fff; border-bottom-right-radius:5px}
+  .msg.ai{background:#fff; border:1px solid var(--line); border-bottom-left-radius:5px; color:var(--ink); opacity:0; transform:translateY(8px)}
+  .msg.ai.show{opacity:1; transform:none; transition:all .4s ease}
+  .msg.ai b{font-weight:700}
+  .msg.ai .absent{display:block; margin-top:10px; color:var(--red); font-weight:700; font-size:18px; opacity:0; transition:opacity .4s ease .2s}
+  .msg.ai.show .absent{opacity:1}
+
+  .footnote{margin-top:22px; background:var(--soft); border-radius:12px; padding:16px 22px; font-size:18px; color:#1e3a8a}
+  .footnote b{color:var(--brand)}
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="sample">Sample report — figures shown are illustrative. Your real score is on the attached PDF.</div>
+    <div class="brand-row">
+      <div class="brand">Kre8on<span class="dot">.</span></div>
+      <div class="kicker">AI Visibility Audit</div>
+    </div>
+    <div class="rule"></div>
+    <div class="for">
+      Prepared for
+      <b>Apex Physiotherapy &amp; Sports Rehab</b>
+      Indiranagar, Bengaluru
+      <div class="dated">Based on live searches across 5 AI engines · 15 July 2026</div>
+    </div>
+
+    <div class="cols">
+      <div class="col-l">
+        <div class="score">
+          <div class="ring" id="ring"><div class="n"><b id="num">0</b><span>out of 100</span></div></div>
+          <div class="scap">Your AI Visibility Score</div>
+          <div class="sverdict">Barely visible to AI</div>
+        </div>
+        <div class="eng">
+          <h3>How often you show up</h3>
+          <div class="dots" id="engs">
+            <div class="dotbox on"><div class="d"></div><div class="l">Google AI</div></div>
+            <div class="dotbox"><div class="d"></div><div class="l">ChatGPT</div></div>
+            <div class="dotbox"><div class="d"></div><div class="l">Gemini</div></div>
+            <div class="dotbox"><div class="d"></div><div class="l">Perplexity</div></div>
+            <div class="dotbox"><div class="d"></div><div class="l">Claude</div></div>
+          </div>
+          <p class="eng-note">You appear in <b>1 out of 5</b> tools — and only when someone types your exact name.</p>
+        </div>
+      </div>
+
+      <div class="col-r">
+        <h2>Here's what your patient actually sees</h2>
+        <p class="lead">The real answer a patient gets today when they ask ChatGPT for help:</p>
+        <div class="chat">
+          <div class="msg patient">"Best sports physio in Indiranagar for ACL recovery?"</div>
+          <div class="msg ai" id="aimsg">
+            Here are some well-regarded options:<br>
+            <b>• PhysioRehab Indiranagar</b> — sports injury specialist<br>
+            <b>• SportsCare Bengaluru</b> — ACL rehab programs<br>
+            <b>• Active Physio Koramangala</b> — strong patient reviews
+            <span class="absent">Apex Physiotherapy &amp; Sports Rehab — not mentioned.</span>
+          </div>
+        </div>
+        <div class="footnote">That patient is now someone else's customer — and they'll <b>never even know you existed.</b></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const SCORE=14;
+async function run(){
+  await sleep(500);
+  // ring fill + count up
+  const ring=document.getElementById("ring"), num=document.getElementById("num");
+  const dur=1500, t0=performance.now();
+  await new Promise(res=>{
+    (function step(now){
+      const k=Math.min(1,(now-t0)/dur); const e=0.5-Math.cos(Math.PI*k)/2;
+      const pct=SCORE*e, v=Math.round(SCORE*e);
+      ring.style.background=`conic-gradient(var(--red) 0 ${pct}%, var(--redbg) ${pct}% 100%)`;
+      num.textContent=v;
+      if(k<1) requestAnimationFrame(step); else res();
+    })(t0);
+  });
+  await sleep(500);
+  // patient message already shown; reveal AI answer
+  document.getElementById("aimsg").classList.add("show");
+  await sleep(900);
+  // "not mentioned" appears (handled by .show .absent transition)
+}
+run();
+</script>
+</body>
+</html>

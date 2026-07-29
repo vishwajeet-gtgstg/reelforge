@@ -44,7 +44,17 @@ class FalAdapter:
         log.info("fal.subscribe", endpoint=model.endpoint, inputs=list(inputs.keys()))
         try:
             import fal_client
-            return fal_client.subscribe(model.endpoint, arguments=inputs)
+            result = fal_client.subscribe(model.endpoint, arguments=inputs)
+            # Some models (e.g. flux/1.1.pro) return a completed status dict without
+            # the output payload; recover it from response_url/response.
+            if (isinstance(result, dict)
+                    and not any(k in result for k in ("image", "video", "audio", "url", "images"))
+                    and result.get("response_url")):
+                rr = httpx.get(result["response_url"].rstrip("/") + "/response",
+                               headers={"Authorization": f"Key {self.key}"}, timeout=60)
+                if rr.status_code < 400:
+                    result = rr.json()
+            return result
         except Exception as e:  # noqa: BLE001
             err = str(e).lower()
             if "not found" in err or "path" in err:

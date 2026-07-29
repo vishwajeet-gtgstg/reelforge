@@ -24,8 +24,8 @@ audio_events = "rms"      # Phase 1.3 — real per-window RMS energy + emphasis 
 llm = "openai_compat"   # Phase 3.1 — Ollama local (default) or Groq/OpenRouter/OpenAI
 embedding = "dryrun"    # -> "bge-small" (Phase 3)
 image_gen = "fal_flux"   # real Flux B-roll images ($0.003/each)
-tts = "elevenlabs"       # real Hindi/Hinglish voiceover (key set; multilingual_v2)
-video_gen = "dryrun"    # -> G3 (runway/fal/ltx)
+tts = "edge_tts"         # FREE edge-tts (Hindi-capable, no key) — replaces ElevenLabs/macOS
+video_gen = "seedance"    # G3 — Seedance t2v/i2v (fal) for original scene reels
 avatar = "fal_sadtalker"  # G2 — budget avatar ($0.07/run); -> "fal_omnihuman" for premium ($0.14/s)
 
 # faster-whisper tuning (safe defaults for 16GB; bump to large-v3 on a GPU box)

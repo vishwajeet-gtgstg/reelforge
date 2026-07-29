@@ -77,6 +77,8 @@ def _register_real() -> None:
         "reelforge.providers.gen.avatar_character_ltx",
         "reelforge.providers.gen.avatar_ken_burns",
         "reelforge.providers.gen.image_gen_fal_flux",
+        "reelforge.providers.gen.video_gen_seedance",
+        "reelforge.providers.gen.tts_edge",
     ):
         try:
             __import__(mod)

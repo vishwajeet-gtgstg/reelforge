@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ChatGPT — search</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#212121; --sidebar:#171717; --hover:#2F2F2F; --composer:#303030;
+    --border:#383838; --text:#ECECEC; --muted:#B4B4B4; --dim:#8E8E8E;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  html,body{height:100%}
+  body{
+    font-family:'Söhne','Inter',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--text); overflow:hidden;
+    width:1920px; height:1080px; display:flex; -webkit-font-smoothing:antialiased;
+  }
+  /* sidebar */
+  .side{width:260px; background:var(--sidebar); display:flex; flex-direction:column; padding:10px; flex-shrink:0}
+  .side-logo{display:flex; align-items:center; gap:8px; padding:9px 8px 16px; font-weight:600; font-size:19px}
+  .side-logo .bloom{font-size:20px}
+  .new-chat{display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:9px; color:var(--text); font-size:15px; font-weight:500; width:100%}
+  .new-chat:hover{background:var(--hover)}
+  .side-section{padding:14px 8px 6px; color:var(--dim); font-size:12px; font-weight:600}
+  .hist{padding:8px 12px; border-radius:8px; color:var(--dim); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .hist:hover{background:var(--hover); color:var(--muted)}
+  .side-bottom{margin-top:auto; padding-top:8px; border-top:1px solid #2A2A2A}
+  .avatar{display:flex; align-items:center; gap:10px; padding:8px; border-radius:8px}
+  .av-circle{width:26px; height:26px; border-radius:50%; background:linear-gradient(135deg,#9966FF,#5B8DEF); flex-shrink:0}
+  .av-name{font-size:14px; color:var(--muted)}
+  /* main */
+  .main{flex:1; display:flex; flex-direction:column; min-width:0}
+  .topbar{height:52px; display:flex; align-items:center; padding:0 20px; gap:6px; font-size:18px; font-weight:600}
+  .topbar .model{display:flex; align-items:center; gap:6px}
+  .topbar .caret{color:var(--dim); font-size:13px}
+  .topbar .spacer{flex:1}
+  .topbar .ico{color:var(--dim); font-size:17px; padding:6px; border-radius:8px}
+  /* conversation area */
+  .conv{flex:1; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; padding:0 0 8px}
+  .greet{position:absolute; left:0; right:0; top:42%; transform:translateY(-50%); text-align:center; font-size:34px; font-weight:600; color:var(--text); transition:opacity .4s; padding-left:260px; box-sizing:border-box}
+  .greet.hide{opacity:0}
+  .msg{max-width:760px; width:100%; margin:0 auto; padding:8px 24px}
+  .msg.user{display:flex; justify-content:flex-end}
+  .ububble{background:var(--composer); border:1px solid var(--border); padding:11px 18px; border-radius:22px; font-size:18px; line-height:1.5}
+  .msg.assistant{display:flex; gap:12px; align-items:flex-start}
+  .abot{width:30px; height:30px; border-radius:50%; background:#10A37F; color:#fff; display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0; margin-top:2px}
+  .abody{font-size:18px; line-height:1.7; color:var(--text); flex:1}
+  .abody p{margin:0 0 10px}
+  .typing-row{max-width:760px; margin:6px auto 0; padding:0 24px; display:flex; align-items:center; gap:8px}
+  .typing-row .abot{width:26px;height:26px;font-size:13px}
+  .dots{display:inline-flex; gap:5px; padding:4px 0}
+  .dots i{width:7px; height:7px; border-radius:50%; background:var(--muted); animation:bob 1.2s infinite}
+  .dots i:nth-child(2){animation-delay:.15s} .dots i:nth-child(3){animation-delay:.3s}
+  @keyframes bob{0%,60%,100%{transform:translateY(0); opacity:.4} 30%{transform:translateY(-5px); opacity:1}}
+  /* composer pinned at bottom */
+  .composer-wrap{padding:8px 24px 22px; position:relative; z-index:2}
+  .composer{max-width:760px; margin:0 auto; background:var(--composer); border:1px solid var(--border); border-radius:28px; padding:13px 14px 11px; display:flex; flex-direction:column; gap:9px; box-shadow:0 6px 30px rgba(0,0,0,.22)}
+  .comp-row1{display:flex; align-items:flex-start; gap:10px; min-height:26px}
+  .comp-text{flex:1; font-size:18px; line-height:1.5; white-space:pre-wrap; word-break:break-word; min-height:24px; padding-top:2px}
+  .comp-ph{color:var(--dim)}
+  .caret{display:inline-block; width:2px; height:21px; background:var(--text); vertical-align:-4px; margin-left:1px; animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .comp-row2{display:flex; align-items:center; justify-content:space-between}
+  .comp-tools{display:flex; align-items:center; gap:8px}
+  .tool-btn{width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:17px}
+  .tool-pill{display:flex; align-items:center; gap:6px; padding:6px 11px; border-radius:16px; color:var(--muted); font-size:13px; border:1px solid var(--border)}
+  .send{width:34px; height:34px; border-radius:50%; background:#FFFFFF; color:#000; display:flex; align-items:center; justify-content:center; font-size:17px; transition:transform .15s, background .2s, color .2s}
+  .send.dim{background:#3D3D3D; color:#6E6E6E}
+  .send.pulse{transform:scale(.86)}
+  .disclaimer{text-align:center; font-size:12px; color:var(--dim); margin-top:8px; max-width:760px; margin-left:auto; margin-right:auto}
+</style>
+</head>
+<body>
+  <aside class="side">
+    <div class="side-logo"><span class="bloom">✦</span> ChatGPT</div>
+    <div class="new-chat">⨯  New chat</div>
+    <div class="side-section">Today</div>
+    <div class="hist">Best cafés in Koramangala</div>
+    <div class="hist">Dental implant cost comparison</div>
+    <div class="side-section">Previous 7 Days</div>
+    <div class="hist">Local SEO ranking factors 2025</div>
+    <div class="hist">React useEffect cleanup</div>
+    <div class="hist">Email outreach templates</div>
+    <div class="hist">Bengaluru wedding venues</div>
+    <div class="side-bottom">
+      <div class="avatar"><div class="av-circle"></div><div class="av-name">You</div></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar"><span class="model">ChatGPT <span style="font-weight:400;color:var(--dim)">4o</span></span><span class="caret">▾</span>
+      <span class="spacer"></span><span class="ico">⤴</span><span class="ico">⋯</span></div>
+
+    <div class="conv" id="conv">
+      <div class="greet" id="greet">What can I help with?</div>
+      <div class="msg user" id="umsg" style="display:none"><div class="ububble" id="ububble"></div></div>
+      <div class="typing-row" id="trow" style="display:none"><div class="abot">✦</div><span class="dots"><i></i><i></i><i></i></span></div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="composer">
+        <div class="comp-row1">
+          <div class="comp-text" id="ctext"><span class="comp-ph" id="ph">Ask anything</span><span class="caret" id="caret"></span></div>
+        </div>
+        <div class="comp-row2">
+          <div class="comp-tools">
+            <div class="tool-btn">📎</div>
+            <div class="tool-pill">Tools</div>
+          </div>
+          <div class="send dim" id="send">↑</div>
+        </div>
+      </div>
+      <div class="disclaimer">ChatGPT can make mistakes. Check important info.</div>
+    </div>
+  </main>
+
+<script>
+const QUERY = "best physiotherapy clinic in Indiranagar for sports injury";
+// timeline (ms) — paced to ~16-17s narration
+const T = {idle:2600, type:6800, hold:1000, send:550, thinkHold:99999};
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const $ = id => document.getElementById(id);
+
+async function run(){
+  if(document.fonts && document.fonts.ready){ try{await document.fonts.ready}catch(e){} }
+  await sleep(250);
+  const ph=$("ph"), ct=$("ctext"), caret=$("caret"), send=$("send");
+  await sleep(T.idle);
+  // type the query
+  ph.remove(); send.classList.remove("dim");
+  for(let i=1;i<=QUERY.length;i++){
+    ct.textContent = QUERY.slice(0,i);
+    ct.appendChild(caret);
+    await sleep(T.type/QUERY.length);
+  }
+  await sleep(T.hold);
+  // send
+  send.classList.add("pulse"); await sleep(160); send.classList.remove("pulse");
+  // move into conversation: hide greeting, show user bubble, clear composer, show thinking dots
+  $("greet").classList.add("hide");
+  $("ububble").textContent = QUERY;
+  $("umsg").style.display="flex";
+  ct.textContent=""; send.classList.add("dim");
+  await sleep(260);
+  $("trow").style.display="flex";   // assistant "thinking" — tees up scene 2's answer
+}
+run();
+</script>
+</body>
+</html>

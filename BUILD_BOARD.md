@@ -124,3 +124,19 @@ educational/shocking) + retention self-improvement (scriptwriter reads channel p
 YouTube retention data). Full automated generate: `reelforge generate run --niche X
 --language hi --tone motivational`. **72 tests green**, 1 skipped. ~$0.07/reel.
 YouTube publishing live; Instagram built but gated on Meta App Review.
+
+## Pivot: trending Seedance reels (2026-07-18)
+
+Pivot from trailer-mashup/recap → **original trending reels** (Seedance scenes + narration).
+Status: **built + DryRun-verified**; **blocked on fal balance top-up** for the real run.
+
+| Component | Path | Status | Notes |
+|---|---|---|---|
+| Seedance `VIDEO_GEN` provider | `providers/gen/video_gen_seedance.py` | ✅ | t2v/i2v via fal; endpoint confirmed; registered; `local.toml video_gen=seedance` |
+| `scene_video` mode in SceneRenderer | `generate/scene_renderer.py` | ✅ | `scene_visual=video_gen` → Seedance scene + TTS (no avatar); `GeneratePrefs.scene_visual` |
+| Brain: hottest-trend → script seed | `control/automation.py` + `orchestrator.py` | ✅ | `ContentDiscoveryAgent` picks hot topic → `generate_prefs.trend_topic` → `TrendResearch` runs on it |
+| IG fal-CDN mirror (reliable Meta fetch) | `publish/instagram.py` | ✅ | re-uploads reel to fal CDN before container POST; falls back to tunnel URL |
+| Pivot + cadence | `.env CONTENT_MIX=generate`, scene_visual=video_gen | ✅ | launchd 4×/day + cadence 2/day → 2 posts/day once resumed |
+
+**DryRun verified:** `generate_job.created → automation.trend_picked → automation.published` (YT+IG), niche rotates. **76 tests green.**
+**BLOCKER:** fal balance exhausted — top up at fal.ai/dashboard/billing, then `reelforge agent resume` + one `agent run --force` seed test before handing to the schedule.

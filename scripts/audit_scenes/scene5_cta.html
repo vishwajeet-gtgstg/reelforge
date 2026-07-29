@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reply AUDIT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box; margin:0; padding:0} html,body{height:100%}
+  body{
+    font-family:'Inter',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+    background:radial-gradient(120% 120% at 50% -10%, #172036 0%, #0C1222 60%, #080C18 100%);
+    color:#F1F5F9; overflow:hidden; width:1920px; height:1080px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    -webkit-font-smoothing:antialiased; position:relative; text-align:center;
+  }
+  .g1{position:absolute;width:900px;height:900px;border-radius:50%;left:50%;top:-380px;transform:translateX(-50%);background:radial-gradient(circle,rgba(34,197,94,.12),transparent 60%);filter:blur(10px)}
+  .wrap{position:relative; z-index:2; max-width:1100px; padding:0 40px}
+  .h{font-size:78px; font-weight:800; line-height:1.1; letter-spacing:-.02em; opacity:0; transform:translateY(16px); animation:rise .55s ease .2s forwards}
+  .h b{color:#34D399}
+  .sub{font-size:34px; font-weight:500; color:#94A3B8; margin-top:18px; opacity:0; transform:translateY(14px); animation:rise .55s ease .8s forwards}
+  .reply{display:inline-flex; align-items:center; gap:0; margin-top:54px; opacity:0; transform:translateY(16px) scale(.96); animation:rise .55s cubic-bezier(.2,.9,.3,1.2) 1.5s forwards}
+  .reply .lbl{background:#3B82F6; color:#fff; font-size:50px; font-weight:800; padding:26px 30px 26px 40px; border-radius:60px 0 0 60px; line-height:1}
+  .reply .code{background:#fff; color:#1D4ED8; font-size:48px; font-weight:900; letter-spacing:.04em; padding:26px 40px 26px 30px; border-radius:0 60px 60px 0; line-height:1}
+  .tail{font-size:30px; color:#CBD5E1; margin-top:22px; opacity:0; transform:translateY(12px); animation:rise .5s ease 2.1s forwards}
+  .book{margin-top:50px; display:inline-flex; align-items:center; gap:14px; padding:24px 46px; border-radius:60px;
+    background:rgba(34,197,94,.14); border:2px solid #22C55E; color:#4ADE80; font-size:40px; font-weight:700;
+    opacity:0; transform:translateY(16px); animation:rise .55s ease 2.5s forwards}
+  .book .ar{font-size:42px}
+  .link{margin-top:26px; font-size:24px; color:#647489}
+  @keyframes rise{to{opacity:1; transform:none}}
+</style>
+</head>
+<body>
+  <div class="g1"></div>
+  <div class="wrap">
+    <div class="h">Don't panic — this is <b>fixable.</b></div>
+    <div class="sub">Usually faster than traditional SEO.</div>
+    <div class="reply"><span class="lbl">Reply</span><span class="code">AUDIT</span></div>
+    <div class="tail">— and I'll send you the 3 things that flip your score.</div>
+    <div class="book">Book a 10-min call <span class="ar">→</span></div>
+    <div class="link">the link's in the message</div>
+  </div>
+</body>
+</html>

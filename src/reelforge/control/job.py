@@ -141,6 +141,8 @@ class GeneratePrefs(BaseModel):
     voice_id: str = ""                 # ElevenLabs voice id (empty = provider default)
     avatar_gender: str = "male"        # male | female — face + voice must match
     avatar_mode: str = "talking_head"  # talking_head | animated_character
+    scene_visual: str = "avatar"       # avatar (IMAGE_GEN+AVATAR) | video_gen (Seedance scenes)
+    trend_topic: str = ""              # hot topic (from ContentDiscovery) to seed the script
     character_name: str = ""           # for animated mode: "hulk" | "doraemon" | "samosa" | custom
     avatar_face_asset_id: str = ""     # consent="owner" channel face (G2)
     music_asset_id: str = ""           # optional royalty-free bed (G6)

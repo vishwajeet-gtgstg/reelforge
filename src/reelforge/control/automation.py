@@ -153,6 +153,21 @@ class AutomationLoop:
                                            target_platforms=_PLATFORMS, auto_publish=True,
                                            idempotency_key=key)
             job = self.orch.create_generate_job(req)
+            # Pivot to original Seedance-scene reels (no avatar). Revert via env.
+            job.generate_prefs.scene_visual = os.environ.get(
+                "REELFORGE__AUTOMATION__SCENE_VISUAL", "video_gen")
+            # Brain: pull the hottest trending topic (YouTube/GDELT/curated) and
+            # seed the script with it — the orchestrator's TrendResearch runs on it.
+            try:
+                from reelforge.agents.content_discovery import ContentDiscoveryAgent
+
+                ideas = ContentDiscoveryAgent().discover(None, niche=combo, limit=5)
+                if ideas:
+                    job.generate_prefs.trend_topic = ideas[0].content_query
+                    log.info("automation.trend_picked", niche=combo,
+                             topic=ideas[0].content_query[:60], source=ideas[0].source_type)
+            except Exception as e:  # noqa: BLE001
+                log.warning("automation.trend_discover_failed", error=str(e)[:120])
         return self.orch.process(job)
 
     def _run_recap(self, combo: str):

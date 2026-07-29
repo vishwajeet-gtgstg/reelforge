@@ -13,6 +13,7 @@ cloudflared in dev). Until approved, the selector falls back to DryRunPublisher.
 
 from __future__ import annotations
 
+import os
 import time
 from datetime import datetime, timezone
 
@@ -112,6 +113,26 @@ class InstagramPublisher:
                 "Instagram needs a PUBLIC https video_url. Run the fileserver behind cloudflared "
                 "(docs/runbooks/ngrok-dev.md) and set REELFORGE__FILESERVER__PUBLIC_BASE_URL."
             )
+
+        # Meta's container fetch is unreliable on ephemeral tunnels — mirror the
+        # reel on fal's fast CDN (FAL_KEY gated) and hand Meta that URL instead.
+        # Falls back to the original URL if the mirror fails (e.g. no fal credit).
+        fal_key = os.environ.get("FAL_KEY", "")
+        flaky = (
+            "trycloudflare" in video_url
+            or video_url.startswith("http://127.0.0.1")
+            or video_url.startswith("http://localhost")
+        )
+        if fal_key and flaky:
+            try:
+                from reelforge.data.store import get_asset_store
+                from reelforge.providers.hosted.fal import FalAdapter
+
+                local = get_asset_store().get_local(post.reel_ref.asset_id, tenant_id)
+                video_url = FalAdapter(fal_key).upload(str(local))
+                log.info("instagram.fal_cdn_mirror", url=video_url[:60])
+            except Exception as e:  # noqa: BLE001
+                log.warning("instagram.fal_cdn_mirror_failed", error=str(e)[:120])
 
         caption = build_caption(snippet=post.snippet, hook=post.hook, body=post.body, bio_link=post.bio_link)
         cover_url = post.thumb_ref.uri if post.thumb_ref else None

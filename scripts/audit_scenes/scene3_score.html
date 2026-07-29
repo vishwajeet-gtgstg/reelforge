@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI Visibility — average score</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box; margin:0; padding:0} html,body{height:100%}
+  body{
+    font-family:'Inter',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+    background:radial-gradient(120% 120% at 78% 0%, #1b2440 0%, #0E1424 55%, #090E1B 100%);
+    color:#F1F5F9; overflow:hidden; width:1920px; height:1080px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    -webkit-font-smoothing:antialiased; position:relative;
+  }
+  .glow1{position:absolute; width:900px; height:900px; border-radius:50%; right:-200px; top:-300px; background:radial-gradient(circle, rgba(59,130,246,.18), transparent 60%); filter:blur(20px)}
+  .glow2{position:absolute; width:800px; height:800px; border-radius:50%; left:-250px; bottom:-300px; background:radial-gradient(circle, rgba(34,211,238,.12), transparent 60%); filter:blur(20px)}
+  .wrap{position:relative; text-align:center; z-index:2}
+  .label{font-size:30px; font-weight:600; letter-spacing:.14em; color:#94A3B8; text-transform:uppercase; opacity:0; transform:translateY(12px); animation:rise .6s ease .15s forwards}
+  .score{display:flex; align-items:flex-start; justify-content:center; gap:6px; margin:18px 0 6px}
+  .lt{font-size:150px; font-weight:900; color:#EF4444; line-height:1; margin-right:6px; opacity:0; animation:rise .5s ease .9s forwards}
+  .num{font-size:300px; font-weight:900; color:#EF4444; line-height:.9; letter-spacing:-.04em; text-shadow:0 0 60px rgba(239,68,68,.25)}
+  .den{font-size:90px; font-weight:700; color:#647489; align-self:flex-end; margin-bottom:30px; margin-left:8px}
+  .tag{display:inline-block; margin-top:6px; padding:8px 22px; border-radius:999px; background:rgba(239,68,68,.14); color:#FCA5A5; font-weight:700; font-size:24px; letter-spacing:.04em; border:1px solid rgba(239,68,68,.35); opacity:0; transform:translateY(10px); animation:rise .5s ease 1.7s forwards}
+  .reframe{margin-top:54px; display:flex; flex-direction:column; gap:12px; align-items:center}
+  .line{font-size:42px; font-weight:600; color:#E2E8F0; opacity:0; transform:translateY(14px)}
+  .line .x{color:#94A3B8; text-decoration:line-through; text-decoration-color:#475569}
+  .line.key{color:#22D3EE; font-weight:800; font-size:44px}
+  .row{display:flex; gap:14px; align-items:center}
+  .chip{padding:7px 16px; border-radius:999px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); color:#CBD5E1; font-size:18px; font-weight:600}
+  @keyframes rise{to{opacity:1; transform:none}}
+</style>
+</head>
+<body>
+  <div class="glow1"></div><div class="glow2"></div>
+  <div class="wrap">
+    <div class="label">Average A-I Visibility Score</div>
+    <div class="score"><span class="lt">&lt;</span><span class="num" id="num">0</span><span class="den">/ 100</span></div>
+    <div class="tag">● POOR — almost invisible to A-I</div>
+    <div class="reframe">
+      <div class="line" id="l1">Not your <span class="x">Google reviews</span>.</div>
+      <div class="line" id="l2">Not your <span class="x">website</span>.</div>
+      <div class="line key" id="l3">It's whether the A-I “knows” you as a trusted entity.</div>
+      <div class="row" style="margin-top:10px">
+        <span class="chip">ChatGPT</span><span class="chip">Gemini</span><span class="chip">Claude</span><span class="chip">Google A-I Mode</span>
+      </div>
+    </div>
+  </div>
+<script>
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function countUp(el,to,dur){
+  const t0=performance.now();
+  return new Promise(res=>{
+    (function step(now){
+      const k=Math.min(1,(now-t0)/dur);
+      el.textContent=Math.round(to*(0.5-Math.cos(Math.PI*k)/2));  // ease-out
+      if(k<1) requestAnimationFrame(step); else res();
+    })(t0);
+  });
+}
+async function run(){
+  if(document.fonts&&document.fonts.ready){try{await document.fonts.ready}catch(e){}}
+  await sleep(500);
+  await countUp(document.getElementById("num"), 18, 1500);
+  await sleep(300);
+  const show=(id,d)=>{const e=document.getElementById(id); e.style.transition="all .5s ease"; setTimeout(()=>{e.style.opacity=1; e.style.transform="none";},0);};
+  document.getElementById("l1").style.animation="rise .5s ease forwards";
+  await sleep(420);
+  document.getElementById("l2").style.animation="rise .5s ease forwards";
+  await sleep(420);
+  document.getElementById("l3").style.animation="rise .5s ease forwards";
+}
+run();
+</script>
+</body>
+</html>
