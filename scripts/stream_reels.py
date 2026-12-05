@@ -188,7 +188,7 @@ def cmd_publish(args, run_dir: Path) -> int:
         # feed the posted-ledger so later full-VOD harvests never re-post this moment
         if not getattr(args, "section", None):
             try:
-                pr = run_dir / "posted_ranges.json"
+                pr = RUNS_DIR / data.get("vod", {}).get("id", "unknown") / "posted_ranges.json"
                 ranges = json.loads(pr.read_text()) if pr.exists() else []
                 ranges.append({"start_ms": c.get("start_ms", 0), "end_ms": c.get("end_ms", 0),
                                "short": result.external_id, "subdir": "full"})
