@@ -136,6 +136,8 @@ def watch(svc, creds, info: dict) -> None:
     last_marker_t = 0.0
     last_digest_t = time.time()
     marked_notes: list[str] = []
+    last_prompt_t = 0.0
+    last_viewer, last_viewer_msg, last_viewer_t = "", "", 0.0
     fatal = 0
 
     while True:
@@ -157,6 +159,8 @@ def watch(svc, creds, info: dict) -> None:
                 with chatlog.open("a") as f:
                     f.write(json.dumps(row, ensure_ascii=False) + "\n")
                 rate.append(now)
+                if not author.get("isChatOwner") and text.strip():
+                    last_viewer, last_viewer_msg, last_viewer_t = author.get("displayName", "?"), text[:100], now
 
                 if snip.get("type") == "superChatEvent":
                     sc = snip.get("superChatDetails", {})
@@ -206,6 +210,22 @@ def watch(svc, creds, info: dict) -> None:
                 mins = int((now - t0) // 60) if t0 else "?"
                 _telegram(f"⏱ {mins}m in · chat {last60}/min · {len(marked_notes)} clips marked"
                           + (f" · last: {marked_notes[-1]}" if marked_notes else ""))
+
+            # TELEPROMPTER: scene-aware line every ~4 min, or when a viewer chats
+            viewer_waiting = (last_viewer_msg and now - last_viewer_t <= 120)
+            if now - last_prompt_t > (75 if viewer_waiting else 240):
+                last_prompt_t = now
+                try:
+                    from reelforge.stream.teleprompter import grab_frame, vision_line
+
+                    frame = grab_frame(f"https://www.youtube.com/watch?v={vid}")
+                    ctx = (f" Viewer '{last_viewer}' just said in chat: '{last_viewer_msg}' — "
+                           f"address/reply to them in the line." if viewer_waiting else "")
+                    say, scene = vision_line(frame, ctx)
+                    _telegram(f"🎙️ SAY: {say}\n📍 {scene}")
+                    last_viewer_msg = ""
+                except Exception as e:  # noqa: BLE001
+                    log.warning("live.teleprompter_failed", error=str(e)[:120])
 
             # token upkeep
             if creds.expired and creds.refresh_token:
