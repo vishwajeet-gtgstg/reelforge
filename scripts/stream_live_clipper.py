@@ -88,6 +88,52 @@ def _read_ranges(vid: str) -> list[dict]:
         return []
 
 
+def _dur_ms(path: Path) -> int:
+    try:
+        out = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "csv=p=0", str(path)], stderr=subprocess.DEVNULL, timeout=30)
+        return int(float(out.strip()) * 1000)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def _pick_window(vid: str, win_start: int, win_end: int) -> dict | None:
+    """Audio-first pick inside a live window (~3MB pull, not the whole video):
+    returns the best moment as ABSOLUTE stream ms, or None."""
+    from reelforge.providers.audio_events_rms import RMSAudioEvents
+    from reelforge.stream.groq_chunks import _make_ctx, transcribe_in_chunks
+    from reelforge.stream.highlight_picker import pick_highlights
+    from reelforge.stream import vod_source as vs
+
+    url = f"https://www.youtube.com/watch?v={vid}"
+    audio = vs.download_audio(url, RUNS / vid / "audio", start_s=win_start, end_s=win_end)
+    dur_ms = _dur_ms(audio)
+    ctx = _make_ctx()
+    ref = ctx.assets.put(str(audio), tenant_id="self", kind="audio",
+                         mime="audio/mpeg", original_name=audio.name)
+    events = RMSAudioEvents().analyze(ref)
+    energy = events.get("energy", [])
+    emphasis = events.get("emphasis_ms", []) or events.get("emphasis", [])
+    segments = transcribe_in_chunks(audio)
+    clips = pick_highlights(segments=segments, energy=energy, emphasis_ms=emphasis,
+                            duration_ms=dur_ms or len(energy) * 1000,
+                            markers_ms=[], max_clips=3)
+    if not clips:
+        return None
+    try:
+        from reelforge.stream.vision_rerank import rerank
+
+        clips = rerank(url, clips, 1)
+    except Exception:  # noqa: BLE001
+        pass
+    c = clips[0]
+    log.info("clipper.picked", abs_s=(win_start * 1000 + c.start_ms) // 1000,
+             score=c.score, why=[w for w in getattr(c, "why", [])][:3])
+    return {"start_ms": win_start * 1000 + c.start_ms,
+            "end_ms": win_start * 1000 + c.end_ms}
+
+
 def _run_driver(env: dict, vid: str, section: tuple[int, int] | None, subdir: str | None,
                 max_clips: int, extra: list[str] = ()) -> int:
     cmd = ["uv", "run", "python", "scripts/stream_reels.py", "--video", vid,
@@ -191,14 +237,24 @@ def main() -> int:
                 return 0
 
             subdir = f"live_{win_start}"
-            rc = _run_driver(env, vid, (win_start, win_end), subdir, 1)
+            pick = _pick_window(vid, win_start, win_end)
+            if not pick or pick["end_ms"] - pick["start_ms"] < 8000:
+                log.info("clipper.window_no_highlight", start=win_start)
+                time.sleep(a.interval)
+                continue
+            # fetch ONLY the winning moment ±4s as video (~15-25MB, not 700MB)
+            sec_a = max(0, (pick["start_ms"] - 4000) // 1000)
+            sec_b = (pick["end_ms"] + 4000) // 1000
+            rc = _run_driver(env, vid, (sec_a, sec_b), subdir, 1)
             if rc == 0:
                 try:
                     rows = json.loads((RUNS / vid / subdir / "clips.json").read_text()).get("clips", [])
                     done = [c for c in rows if c.get("yt_video_id")]
                     if done:
-                        done[0]["_subdir"] = subdir
-                        _ledger_window(vid, win_start, done[0])
+                        _ledger_window(vid, 0, {"start_ms": pick["start_ms"],
+                                                "end_ms": pick["end_ms"],
+                                                "yt_video_id": done[0]["yt_video_id"],
+                                                "_subdir": subdir})
                         _count_upload()
                         posted += 1
                         log.info("clipper.posted", n=posted, short=done[0]["yt_video_id"])

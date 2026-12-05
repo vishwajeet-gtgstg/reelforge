@@ -115,7 +115,7 @@ def download_video(video: str, dest_dir: Path, *, start_s: int | None = None,
         # sort-mode selection: works on live (HLS, mp4-only audio) AND archived VODs
         "-f", "bv*+ba/b", "-S", f"res:{max_height},ext:mp4:m4a",
         "--merge-output-format", "mp4",
-        "--no-playlist", "--retries", "3",
+        "--no-playlist", "--retries", "3", "--socket-timeout", "20",
         # per-SECTION filename: same video id appears once per clip in audio-first
         # mode, and identical names would make yt-dlp reuse the first section's file
         "-o", str(dest_dir / (f"%(id)s_s{start_s}-{end_s}.%(ext)s" if start_s is not None
@@ -141,13 +141,15 @@ def download_video(video: str, dest_dir: Path, *, start_s: int | None = None,
     return path
 
 
-def download_audio(video: str, dest_dir: Path) -> Path:
+def download_audio(video: str, dest_dir: Path, *, start_s: int | None = None,
+                   end_s: int | None = None) -> Path:
     """Audio-only pull (~1/20 the bytes of video) — audio-first mode for long VODs
-    on throttled links. Idempotent per video."""
+    on throttled links; optional [start_s, end_s] section (live-DVR windows).
+    Idempotent per (video, section)."""
     if shutil.which("yt-dlp") is None:
         raise RuntimeError("yt-dlp not found on PATH — brew install yt-dlp")
     dest_dir.mkdir(parents=True, exist_ok=True)
-    key = f"audio:{video}"
+    key = f"audio:{video}:{start_s if start_s is not None else 'full'}:{end_s if end_s is not None else ''}"
     cached = _ledger_has(key)
     if cached:
         log.info("vod.download_cached", key=key)
@@ -155,11 +157,14 @@ def download_audio(video: str, dest_dir: Path) -> Path:
     cmd = [
         _ytdlp_bin(), "--no-update",
         "-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "32K",
-        "--no-playlist", "--retries", "3",
-        "-o", str(dest_dir / "%(id)s.%(ext)s"),
+        "--no-playlist", "--retries", "3", "--socket-timeout", "20",
+        "-o", str(dest_dir / (f"%(id)s_a{start_s}-{end_s}.%(ext)s" if start_s is not None
+                              else "%(id)s.%(ext)s")),
         "--print", "after_move:filepath",
-        video,
     ]
+    if start_s is not None:
+        cmd += ["--download-sections", f"*{start_s}-{end_s if end_s is not None else ''}"]
+    cmd.append(video)
     p = _run(cmd, timeout=7200)
     paths = [ln.strip() for ln in (p.stdout or "").splitlines()
              if ln.strip().endswith((".mp3", ".m4a", ".opus", ".ogg", ".webm"))]
