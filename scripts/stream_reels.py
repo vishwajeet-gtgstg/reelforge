@@ -366,11 +366,13 @@ def main() -> int:
         duration_ms = _ffprobe_ms(video_path)
     elif args.full_video:
         video_path = vs.download_video(vod["url"], VODS_DIR, max_height=1080)
+        (run_dir / "audio.mp3").unlink(missing_ok=True)  # stale section-run audio
         audio_path = vs.extract_audio(video_path, run_dir / "audio.mp3")
         duration_ms = _ffprobe_ms(video_path)
     else:  # audio-first (default for full VODs): highlights from audio alone,
            # then only the winning ~30s sections get downloaded as video
         audio_src = vs.download_audio(vod["url"], VODS_DIR)
+        (run_dir / "audio.mp3").unlink(missing_ok=True)  # stale section-run audio
         audio_path = vs.extract_audio(audio_src, run_dir / "audio.mp3")
         duration_ms = _ffprobe_ms(audio_path)
     if not vod.get("title"):
