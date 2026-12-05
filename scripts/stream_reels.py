@@ -283,7 +283,16 @@ def main() -> int:
 
     from reelforge.stream.live_markers import markers_for
 
-    markers = markers_for(vod["id"], args.stream_start, duration_ms // 1000) if start_s is None else []
+    stream_start = args.stream_start
+    if not stream_start and start_s is None:
+        ll = _ROOT / "data/stream/last_live.json"  # live_watch saves actualStartTime
+        if ll.exists():
+            try:
+                if json.loads(ll.read_text()).get("video_id") == vod.get("id"):
+                    stream_start = json.loads(ll.read_text()).get("actual_start") or None
+            except Exception:  # noqa: BLE001
+                pass
+    markers = markers_for(vod["id"], stream_start, duration_ms // 1000) if start_s is None else []
 
     clips = pick_highlights(segments=segments, energy=energy, emphasis_ms=emphasis,
                             duration_ms=duration_ms or len(energy) * 1000,
