@@ -248,12 +248,23 @@ def main() -> int:
             watch(svc, creds, info)
             log.info("live.done", video=info["video_id"],
                      hint=f"run: stream_reels.py --video {info['video_id']}")
+            # auto-run the reel pipeline when the stream ends (render + digest +
+            # VOD chapters; publishing still waits for explicit --approve)
+            if os.environ.get("REELFORGE__STREAM__AUTORUN", "1").strip().lower() not in ("0", "false"):
+                import subprocess as _sp
+
+                _sp.Popen(["uv", "run", "python", "scripts/stream_reels.py",
+                           "--video", info["video_id"], "--render", "--digest", "--vod-seo"],
+                          cwd=str(_REPO),
+                          stdout=open(_REPO / "data/stream/autorun.log", "a"),
+                          stderr=_sp.STDOUT)
+                log.info("live.autorun_started", video=info["video_id"])
             return 0
         if not a.idle:
             log.warning("live.none_found", hint="not live? use --idle to wait")
             return 1
         log.info("live.waiting_for_start")
-        time.sleep(60)
+        time.sleep(300)  # search.list = 100 quota units — 5-min cadence keeps a day's idle < 29k... safe-ish
 
 
 if __name__ == "__main__":

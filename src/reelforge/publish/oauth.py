@@ -20,6 +20,7 @@ from reelforge.tenant.store import TenantStore
 log = get_logger("reelforge.publish.oauth")
 
 _YT_SCOPES = [
+    "https://www.googleapis.com/auth/youtube.force-ssl",  # live chat post + video update
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/yt-analytics.readonly",
