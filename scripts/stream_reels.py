@@ -211,6 +211,29 @@ def cmd_publish(args, run_dir: Path) -> int:
                      note="pin manually in YT Studio for max effect")
         except Exception as e:  # noqa: BLE001
             log.warning("publish.seo_comment_failed", error=str(e)[:150])
+
+        # cross-post the same reel to Instagram — free of YouTube quota, doubles
+        # output per clip (fal CDN mirrors video+cover where Meta can fetch).
+        # Self-activates once an IG connection exists; never blocks the YT flow.
+        if os.environ.get("REELFORGE__STREAM__ALSO_IG", "1").strip().lower() not in ("0", "false"):
+            try:
+                from reelforge.publish.instagram import InstagramPublisher as _IGP
+
+                ig_ref = ctx.assets.put(str(reel), tenant_id="self", kind="reel",
+                                        mime="video/mp4", original_name=reel.name,
+                                        duration_ms=c["end_ms"] - c["start_ms"],
+                                        width=1080, height=1920)
+                ig_thumb = (ctx.assets.put(str(thumb), tenant_id="self", kind="thumb",
+                                           mime="image/jpeg", original_name=thumb.name)
+                            if thumb.exists() else None)
+                ig_post = PublishRequest(reel_ref=ig_ref, thumb_ref=ig_thumb, platform="instagram",
+                                         privacy="public", snippet=post.snippet,
+                                         hook=post.hook, body=(meta.get("description") or "")[:200])
+                ig_res = _IGP().publish(ig_post, tenant_id="self")
+                c["ig_media_id"] = ig_res.external_id
+                log.info("publish.ig_uploaded", clip=idx, media=ig_res.external_id)
+            except Exception as e:  # noqa: BLE001
+                log.warning("publish.ig_skipped", clip=idx, error=str(e)[:150])
     _save_clips_json(run_dir, data)
     if published_any and not getattr(args, "section", None):  # partial runs don't consume the vod
         from reelforge.stream import vod_source as vs

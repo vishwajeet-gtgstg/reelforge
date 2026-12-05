@@ -107,19 +107,14 @@ class InstagramPublisher:
         if not ig_user_id:
             raise NonRetriableError("No ig-user-id on the Instagram channel (set via --ig-user-id).")
 
+        # Meta fetches the video server-side and needs a PUBLIC https URL.
+        # asset:// (local store) and ephemeral tunnels are mirrored onto fal's
+        # fast CDN first (FAL_KEY gated) — no cloudflared/fileserver required.
         video_url = post.reel_ref.uri or ""
-        if not video_url.startswith("https://"):
-            raise NonRetriableError(
-                "Instagram needs a PUBLIC https video_url. Run the fileserver behind cloudflared "
-                "(docs/runbooks/ngrok-dev.md) and set REELFORGE__FILESERVER__PUBLIC_BASE_URL."
-            )
-
-        # Meta's container fetch is unreliable on ephemeral tunnels — mirror the
-        # reel on fal's fast CDN (FAL_KEY gated) and hand Meta that URL instead.
-        # Falls back to the original URL if the mirror fails (e.g. no fal credit).
         fal_key = os.environ.get("FAL_KEY", "")
         flaky = (
-            "trycloudflare" in video_url
+            not video_url.startswith("https://")
+            or "trycloudflare" in video_url
             or video_url.startswith("http://127.0.0.1")
             or video_url.startswith("http://localhost")
         )
@@ -133,9 +128,28 @@ class InstagramPublisher:
                 log.info("instagram.fal_cdn_mirror", url=video_url[:60])
             except Exception as e:  # noqa: BLE001
                 log.warning("instagram.fal_cdn_mirror_failed", error=str(e)[:120])
+        if not video_url.startswith("https://"):
+            raise NonRetriableError(
+                "Instagram needs a PUBLIC https video_url (no FAL_KEY / mirror failed). "
+                "Set FAL_KEY, or run the fileserver behind cloudflared and set "
+                "REELFORGE__FILESERVER__PUBLIC_BASE_URL."
+            )
 
         caption = build_caption(snippet=post.snippet, hook=post.hook, body=post.body, bio_link=post.bio_link)
-        cover_url = post.thumb_ref.uri if post.thumb_ref else None
+        cover_url = None
+        if post.thumb_ref:
+            tu = str(post.thumb_ref.uri)
+            if tu.startswith("https://") and "trycloudflare" not in tu:
+                cover_url = tu
+            elif fal_key:  # mirror the styled cover too (Meta rejects non-https covers)
+                try:
+                    from reelforge.data.store import get_asset_store
+                    from reelforge.providers.hosted.fal import FalAdapter
+
+                    local = get_asset_store().get_local(post.thumb_ref.asset_id, tenant_id)
+                    cover_url = FalAdapter(fal_key).upload(str(local), mime="image/jpeg")
+                except Exception:  # noqa: BLE001
+                    cover_url = None
 
         log.info("instagram.container_start", ig_user_id=ig_user_id, video_url=video_url[:60])
         step1 = _graph_post(
