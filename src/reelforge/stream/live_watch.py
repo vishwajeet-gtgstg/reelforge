@@ -107,7 +107,8 @@ def send_chat(svc, chat_id: str, text: str) -> None:
     try:
         svc.liveChatMessages().insert(
             part="snippet",
-            body={"snippet": {"liveChatId": chat_id, "type": "textMessage",
+            # 2026 API: type enum renamed — "textMessage" → "textMessageEvent"
+            body={"snippet": {"liveChatId": chat_id, "type": "textMessageEvent",
                               "textMessageMessage": {"message": text[:190]}}},
         ).execute()
     except Exception as e:  # noqa: BLE001
