@@ -156,7 +156,7 @@ def download_audio(video: str, dest_dir: Path, *, start_s: int | None = None,
         return cached
     cmd = [
         _ytdlp_bin(), "--no-update",
-        "-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "32K",
+        "-f", "ba[abr<=70]/ba[ext=m4a]/ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "32K",
         "--no-playlist", "--retries", "3", "--socket-timeout", "20",
         "-o", str(dest_dir / (f"%(id)s_a{start_s}-{end_s}.%(ext)s" if start_s is not None
                               else "%(id)s.%(ext)s")),

@@ -188,7 +188,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="mid-stream Short poster (flood mode)")
     ap.add_argument("--interval", type=int, default=1200, help="seconds between windows")
     ap.add_argument("--window", type=int, default=900, help="seconds of stream per window")
-    ap.add_argument("--tail", type=int, default=180, help="safety: skip the newest N seconds")
+    ap.add_argument("--tail", type=int, default=600,
+                    help="safety: skip the newest N seconds (near-live-edge pulls stall)")
     ap.add_argument("--max-posts", type=int, default=2, help="upload cap for THIS invocation")
     ap.add_argument("--daily-cap", type=int, default=5, help="total uploads/day (API quota)")
     a = ap.parse_args()
