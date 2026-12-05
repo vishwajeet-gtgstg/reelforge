@@ -127,9 +127,9 @@ def watch(svc, creds, info: dict) -> None:
     globals()["_T0"] = time.time()
     log.info("live.attached", video=vid, title=info["title"][:60],
              started=info.get("actual_start"))
-    send_chat(svc, chat_id, "🤖 Empire bot here — clipping tonight's best moments. Say hi 👋")
-    _telegram(f"🔴 LIVE WATCHING: {info['title'][:60]} — I'm in your chat. "
-              f"!clip <note> to mark moments.")
+    # silent co-host: NOTHING posted to public chat; all feedback → owner Telegram
+    _telegram(f"🔴 Live watch ON: {info['title'][:60]}\n"
+              f"!clip <note> → marks a moment · !title <text> → renames · feedback comes here, not chat.")
 
     page_token = ""
     rate: deque[float] = deque()
@@ -165,8 +165,7 @@ def watch(svc, creds, info: dict) -> None:
                     note = f"SUPERCHAT {cur}{amount:.0f} {author.get('displayName','?')}: {text[:60]}"
                     add_marker(None, note, "superchat")
                     send_chat(svc, chat_id,
-                              f"💸 {author.get('displayName','')} — thank you! "
-                              f"{cur}{amount:.0f} super chat (marked as a moment 🎬)")
+                              f"💸 {author.get('displayName','')} — thank you!! 🙏🔥")
                     _telegram(f"💸 SUPERCHAT {cur}{amount:.0f} from "
                               f"{author.get('displayName','?')}: {text[:80]}")
                     log.info("live.superchat", who=author.get("displayName"), amount=amount)
@@ -177,14 +176,14 @@ def watch(svc, creds, info: dict) -> None:
                     if cmd == "!clip" and rest.strip():
                         add_marker(None, rest.strip()[:120], "chat-owner")
                         marked_notes.append(rest.strip()[:40])
-                        send_chat(svc, chat_id, f"🎬 marked: {rest.strip()[:80]}")
+                        _telegram(f"🎬 marked: {rest.strip()[:80]}")
                     elif cmd == "!title" and rest.strip():
                         set_title(svc, vid, rest.strip())
-                        send_chat(svc, chat_id, "✏️ title updated")
+                        _telegram(f"✏️ title updated: {rest.strip()[:80]}")
                     elif cmd == "!ping":
-                        send_chat(svc, chat_id, "🤖 alive — watching, marking, clipping.")
+                        _telegram("✅ watching, marking, clipping")
                     elif cmd == "!end":
-                        send_chat(svc, chat_id, "🤖 going offline. clips after the stream 🎬")
+                        _telegram("🛑 going silent — clips after the stream 🎬")
                         log.info("live.ended_by_owner")
                         return
                     continue
