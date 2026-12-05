@@ -375,17 +375,28 @@ def main() -> int:
                 else:
                     clip_video, base_ms, cap_segs = video_path, 0, segments
                 rel_start = c.start_ms - base_ms
+                # phrase-level captions: merge segments into 3-7 word / ≤2.8s
+                # groups — reads naturally over gameplay (word-karaoke was HUGE)
                 caps = []
+                buf: list | None = None  # [start_ms, end_ms, text, word_count]
                 for seg in cap_segs:
-                    if seg.end_ms <= rel_start or seg.start_ms >= rel_start + dur_ms or not seg.text.strip():
+                    t = seg.text.strip()
+                    if not t or seg.end_ms <= rel_start or seg.start_ms >= rel_start + dur_ms:
                         continue
-                    words = [w.text for w in (seg.words or [])]
-                    wt = [[w.start_ms - rel_start, w.end_ms - rel_start] for w in (seg.words or [])]
-                    caps.append({
-                        "start_ms": max(0, seg.start_ms - rel_start),
-                        "end_ms": min(dur_ms, seg.end_ms - rel_start),
-                        "words": words, "word_times": wt,
-                    })
+                    wc = len(t.split())
+                    if buf and (buf[3] + wc > 7 or seg.end_ms - buf[0] > 2800):
+                        caps.append({"start_ms": max(0, buf[0] - rel_start),
+                                     "end_ms": min(dur_ms, buf[1] - rel_start),
+                                     "text": buf[2][:90]})
+                        buf = None
+                    if buf is None:
+                        buf = [seg.start_ms, seg.end_ms, t, wc]
+                    else:
+                        buf[1], buf[2], buf[3] = seg.end_ms, buf[2] + " " + t, buf[3] + wc
+                if buf:
+                    caps.append({"start_ms": max(0, buf[0] - rel_start),
+                                 "end_ms": min(dur_ms, buf[1] - rel_start),
+                                 "text": buf[2][:90]})
                 manifest = {
                     "width": 1080, "height": 1920,
                     "hook": {"text": c.title_hint, "ms_range": [0, min(2500, dur_ms)]},

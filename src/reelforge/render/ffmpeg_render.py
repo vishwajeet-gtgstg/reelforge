@@ -89,7 +89,7 @@ def render_reel(
         hr = hook.get("ms_range") or [0, min(2500, int(dur_s * 1000))]
         p = tmpdir / "hook.png"
         make_text_png(text=_sanitize_text(hook["text"]).upper(), out_path=p, video_w=w, video_h=h,
-                      y_anchor=0.10, fontsize=84, color=(255, 230, 0), font_path=font)
+                      y_anchor=0.10, fontsize=64, color=(255, 230, 0), font_path=font)
         overlays.append((p, max(0.0, hr[0] / 1000), min(dur_s, hr[1] / 1000)))
     cta = manifest.get("cta") or {}
     if cta.get("text"):
@@ -102,7 +102,7 @@ def render_reel(
     # else phrase-level. One overlay per word / phrase.
     captions = manifest.get("captions", [])
     total_words = sum(len(c.get("words") or []) for c in captions)
-    karaoke = 0 < total_words <= _KARAOKE_WORD_CAP
+    karaoke = 0 < total_words <= _KARAOKE_WORD_CAP and any(c.get("word_times") for c in captions)
     ki = 0
     for i, cap in enumerate(captions):
         words = cap.get("words") or cap.get("text", "").split()
@@ -124,13 +124,14 @@ def render_reel(
                 # Single-word caption (NOT full phrase with highlight): one word per PNG,
                 # large + centered. Eliminates caption overlap entirely.
                 make_text_png(text=_sanitize_text(words[j]), out_path=p, video_w=w, video_h=h,
-                              y_anchor=0.78, fontsize=72, color=(255, 255, 255), font_path=font,
-                              stroke_width=7)
+                              y_anchor=0.78, fontsize=54, color=(255, 255, 255), font_path=font,
+                              stroke_width=5)
                 overlays.append((p, ws, we))
         else:
             p = tmpdir / f"cap_{i}.png"
             make_text_png(text=_sanitize_text(" ".join(words)), out_path=p, video_w=w, video_h=h,
-                          y_anchor=0.80, fontsize=60, color=(255, 255, 255), font_path=font)
+                          y_anchor=0.82, fontsize=46, color=(255, 255, 255), font_path=font,
+                          stroke_width=5)
             overlays.append((p, seg_s, seg_e))
 
     # -filter_complex: blur-fill base (full scene visible + blurred bg), then overlays.
