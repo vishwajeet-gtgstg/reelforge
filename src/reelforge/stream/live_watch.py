@@ -275,9 +275,9 @@ def main() -> int:
                 import subprocess as _sp
 
                 env = {**os.environ, "REELFORGE__STREAM__PRIVACY": "public"}
-                _sp.Popen(["uv", "run", "python", "scripts/stream_reels.py",
-                           "--video", info["video_id"], "--render", "--auto-approve",
-                           "--publish", "--vod-seo"],
+                _sp.Popen(["sh", "-c",
+                           "for i in 1 2 3; do sleep 90; uv run python scripts/stream_reels.py "
+                           f"--video {info['video_id']} --render --auto-approve --publish --vod-seo && break; done"],
                           cwd=str(_REPO), env=env,
                           stdout=open(_REPO / "data/stream/autorun.log", "a"),
                           stderr=_sp.STDOUT)
