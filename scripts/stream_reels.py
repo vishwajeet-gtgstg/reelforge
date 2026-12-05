@@ -198,6 +198,9 @@ def main() -> int:
     ap.add_argument("--title", action="append", default=[], help='override: "1=Custom title"')
     ap.add_argument("--publish", action="store_true")
     ap.add_argument("--force", action="store_true", help="reprocess even if ledger says done")
+    ap.add_argument("--full-video", action="store_true",
+                    help="download the full video up front (slow on throttled links); "
+                         "default for full VODs is audio-first: pick on audio, fetch only winning sections")
     ap.add_argument("--list", action="store_true", help="with --channel: only list VODs")
     args = ap.parse_args()
 
@@ -248,12 +251,23 @@ def main() -> int:
     if args.section:
         a, _, b = args.section.partition("-")
         start_s, end_s = int(a), (int(b) if b else None)
-    video_path = vs.download_video(vod["url"], VODS_DIR, start_s=start_s, end_s=end_s,
-                                   max_height=720 if start_s is not None else 1080)
-    audio_path = vs.extract_audio(video_path, run_dir / "audio.mp3")
-    duration_ms = _ffprobe_ms(video_path)
+    video_path = None
+    if start_s is not None:  # explicit test section — old exact path
+        video_path = vs.download_video(vod["url"], VODS_DIR, start_s=start_s, end_s=end_s,
+                                       max_height=720)
+        audio_path = vs.extract_audio(video_path, run_dir / "audio.mp3")
+        duration_ms = _ffprobe_ms(video_path)
+    elif args.full_video:
+        video_path = vs.download_video(vod["url"], VODS_DIR, max_height=1080)
+        audio_path = vs.extract_audio(video_path, run_dir / "audio.mp3")
+        duration_ms = _ffprobe_ms(video_path)
+    else:  # audio-first (default for full VODs): highlights from audio alone,
+           # then only the winning ~30s sections get downloaded as video
+        audio_src = vs.download_audio(vod["url"], VODS_DIR)
+        audio_path = vs.extract_audio(audio_src, run_dir / "audio.mp3")
+        duration_ms = _ffprobe_ms(audio_path)
     if not vod.get("title"):
-        vod["title"] = video_path.stem
+        vod["title"] = vod["id"]
 
     # --- signals ---
     ctx = _make_ctx()
@@ -286,15 +300,28 @@ def main() -> int:
         for i, c in enumerate(clips, start=1):
             try:
                 dur_ms = c.end_ms - c.start_ms
+                if video_path is None:  # audio-first: fetch just this clip's section;
+                    # re-transcribe the SECTION so captions share its exact timebase
+                    # (immune to yt-dlp keyframe snap drift), ±4s pad covers it.
+                    sec_start = max(0, c.start_ms // 1000 - 4)
+                    sec_end = c.end_ms // 1000 + 4
+                    clip_video = vs.download_video(vod["url"], run_dir, start_s=sec_start,
+                                                   end_s=sec_end, max_height=1080)
+                    base_ms = sec_start * 1000
+                    clip_audio = vs.extract_audio(clip_video, run_dir / f"clip_{i}_a.mp3")
+                    cap_segs = transcribe_in_chunks(clip_audio)
+                else:
+                    clip_video, base_ms, cap_segs = video_path, 0, segments
+                rel_start = c.start_ms - base_ms
                 caps = []
-                for seg in segments:
-                    if seg.end_ms <= c.start_ms or seg.start_ms >= c.end_ms or not seg.text.strip():
+                for seg in cap_segs:
+                    if seg.end_ms <= rel_start or seg.start_ms >= rel_start + dur_ms or not seg.text.strip():
                         continue
                     words = [w.text for w in (seg.words or [])]
-                    wt = [[w.start_ms - c.start_ms, w.end_ms - c.start_ms] for w in (seg.words or [])]
+                    wt = [[w.start_ms - rel_start, w.end_ms - rel_start] for w in (seg.words or [])]
                     caps.append({
-                        "start_ms": max(0, seg.start_ms - c.start_ms),
-                        "end_ms": min(dur_ms, seg.end_ms - c.start_ms),
+                        "start_ms": max(0, seg.start_ms - rel_start),
+                        "end_ms": min(dur_ms, seg.end_ms - rel_start),
                         "words": words, "word_times": wt,
                     })
                 manifest = {
@@ -306,7 +333,8 @@ def main() -> int:
                     "visual_effects": {"progress_bar": True},
                 }
                 reel_path = run_dir / f"clip_{i}.mp4"
-                render_reel(source=video_path, clip_start_ms=c.start_ms, clip_end_ms=c.end_ms,
+                render_reel(source=clip_video, clip_start_ms=rel_start,
+                            clip_end_ms=rel_start + dur_ms,
                             manifest=manifest, reframe=None, out_path=reel_path)
                 thumb_path = make_styled_thumbnail(reel_path, run_dir / f"clip_{i}_thumb.jpg",
                                                    hook_text=c.title_hint, at_s=1.0)

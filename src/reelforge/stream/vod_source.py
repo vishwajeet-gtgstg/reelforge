@@ -115,7 +115,10 @@ def download_video(video: str, dest_dir: Path, *, start_s: int | None = None,
         "-f", f"bv*[height<={max_height}][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b",
         "--merge-output-format", "mp4",
         "--no-playlist", "--retries", "3",
-        "-o", str(dest_dir / "%(id)s.%(ext)s"),
+        # per-SECTION filename: same video id appears once per clip in audio-first
+        # mode, and identical names would make yt-dlp reuse the first section's file
+        "-o", str(dest_dir / (f"%(id)s_s{start_s}-{end_s}.%(ext)s" if start_s is not None
+                              else "%(id)s.%(ext)s")),
         "--print", "after_move:filepath",
         video,
     ]
@@ -134,6 +137,38 @@ def download_video(video: str, dest_dir: Path, *, start_s: int | None = None,
     with DOWNLOAD_LEDGER.open("a") as f:
         f.write(json.dumps({"key": key, "path": str(path), "ts": datetime.now(timezone.utc).isoformat()}) + "\n")
     log.info("vod.downloaded", path=str(path), mb=round(path.stat().st_size / 1e6, 1))
+    return path
+
+
+def download_audio(video: str, dest_dir: Path) -> Path:
+    """Audio-only pull (~1/20 the bytes of video) — audio-first mode for long VODs
+    on throttled links. Idempotent per video."""
+    if shutil.which("yt-dlp") is None:
+        raise RuntimeError("yt-dlp not found on PATH — brew install yt-dlp")
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    key = f"audio:{video}"
+    cached = _ledger_has(key)
+    if cached:
+        log.info("vod.download_cached", key=key)
+        return cached
+    cmd = [
+        _ytdlp_bin(), "--no-update",
+        "-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "32K",
+        "--no-playlist", "--retries", "3",
+        "-o", str(dest_dir / "%(id)s.%(ext)s"),
+        "--print", "after_move:filepath",
+        video,
+    ]
+    p = _run(cmd, timeout=7200)
+    paths = [ln.strip() for ln in (p.stdout or "").splitlines()
+             if ln.strip().endswith((".mp3", ".m4a", ".opus", ".ogg", ".webm"))]
+    if p.returncode != 0 or not paths:
+        raise RuntimeError(f"yt-dlp audio download failed (rc={p.returncode}): {(p.stderr or p.stdout)[-500:]}")
+    path = Path(paths[-1])
+    _ensure_dirs()
+    with DOWNLOAD_LEDGER.open("a") as f:
+        f.write(json.dumps({"key": key, "path": str(path), "ts": datetime.now(timezone.utc).isoformat()}) + "\n")
+    log.info("vod.audio_downloaded", path=str(path), mb=round(path.stat().st_size / 1e6, 1))
     return path
 
 
