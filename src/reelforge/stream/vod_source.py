@@ -112,7 +112,8 @@ def download_video(video: str, dest_dir: Path, *, start_s: int | None = None,
 
     cmd = [
         _ytdlp_bin(), "--no-update",
-        "-f", f"bv*[height<={max_height}][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b",
+        # sort-mode selection: works on live (HLS, mp4-only audio) AND archived VODs
+        "-f", "bv*+ba/b", "-S", f"res:{max_height},ext:mp4:m4a",
         "--merge-output-format", "mp4",
         "--no-playlist", "--retries", "3",
         # per-SECTION filename: same video id appears once per clip in audio-first
