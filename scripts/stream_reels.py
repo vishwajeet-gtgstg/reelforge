@@ -321,10 +321,20 @@ def main() -> int:
 
     clips = pick_highlights(segments=segments, energy=energy, emphasis_ms=emphasis,
                             duration_ms=duration_ms or len(energy) * 1000,
-                            markers_ms=markers, max_clips=args.max_clips)
+                            markers_ms=markers, max_clips=args.max_clips + 2)
     if not clips:
         log.warning("driver.no_highlights", vod=vod["id"])
         return 0
+
+    # vision re-rank: GLM looks at a frame from each candidate, keeps the best
+    # (markerless picking for mute streams; free; falls back on failure)
+    try:
+        from reelforge.stream.vision_rerank import rerank
+
+        clips = rerank(vod["url"], clips, args.max_clips)
+    except Exception as e:  # noqa: BLE001
+        log.warning("driver.vision_rerank_skip", error=str(e)[:120])
+        clips = clips[:args.max_clips]
 
     # --- render + metadata ---
     if args.render:
