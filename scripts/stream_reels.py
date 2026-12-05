@@ -185,6 +185,17 @@ def cmd_publish(args, run_dir: Path) -> int:
         c["yt_video_id"] = result.external_id
         log.info("publish.uploaded", clip=idx, video=result.external_id, privacy=privacy)
         published_any = True
+        # feed the posted-ledger so later full-VOD harvests never re-post this moment
+        if not getattr(args, "section", None):
+            try:
+                pr = run_dir / "posted_ranges.json"
+                ranges = json.loads(pr.read_text()) if pr.exists() else []
+                ranges.append({"start_ms": c.get("start_ms", 0), "end_ms": c.get("end_ms", 0),
+                               "short": result.external_id, "subdir": "full"})
+                pr.parent.mkdir(parents=True, exist_ok=True)
+                pr.write_text(json.dumps(ranges, indent=1))
+            except Exception:  # noqa: BLE001
+                pass
         try:  # one short link ping (not a review request — it's already live)
             import httpx as _hx
             import os as _os
