@@ -122,6 +122,7 @@ def watch(svc, creds, info: dict) -> None:
     chatlog.parent.mkdir(parents=True, exist_ok=True)
 
     save_last_live(info)
+    globals()["_T0"] = time.time()
     log.info("live.attached", video=vid, title=info["title"][:60],
              started=info.get("actual_start"))
     send_chat(svc, chat_id, "🤖 empire online — clips, titles, highlights handled. "
@@ -132,6 +133,8 @@ def watch(svc, creds, info: dict) -> None:
     page_token = ""
     rate: deque[float] = deque()
     last_marker_t = 0.0
+    last_digest_t = time.time()
+    marked_notes: list[str] = []
     fatal = 0
 
     while True:
@@ -172,6 +175,7 @@ def watch(svc, creds, info: dict) -> None:
                     cmd = cmd.lower()
                     if cmd == "!clip" and rest.strip():
                         add_marker(None, rest.strip()[:120], "chat-owner")
+                        marked_notes.append(rest.strip()[:40])
                         send_chat(svc, chat_id, f"🎬 marked: {rest.strip()[:80]}")
                     elif cmd == "!title" and rest.strip():
                         set_title(svc, vid, rest.strip())
@@ -192,7 +196,16 @@ def watch(svc, creds, info: dict) -> None:
             if last60 >= max(8, int(3 * avg)) and now - last_marker_t > MARKER_COOLDOWN_S:
                 last_marker_t = now
                 add_marker(None, f"chat spike {last60}/min", "chat-hype")
+                marked_notes.append(f"chat spike {last60}/min")
                 log.info("live.hype_spike", msgs_last_min=last60)
+
+            # periodic Telegram digest to the owner (phone-in-pocket awareness)
+            if now - last_digest_t >= 1200:
+                last_digest_t = now
+                t0 = globals().get("_T0")
+                mins = int((now - t0) // 60) if t0 else "?"
+                _telegram(f"⏱ {mins}m in · chat {last60}/min · {len(marked_notes)} clips marked"
+                          + (f" · last: {marked_notes[-1]}" if marked_notes else ""))
 
             # token upkeep
             if creds.expired and creds.refresh_token:

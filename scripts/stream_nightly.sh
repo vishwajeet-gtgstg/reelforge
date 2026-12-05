@@ -7,4 +7,4 @@ cd "$(dirname "$0")/.." || exit 1
 mkdir -p data/stream
 CHANNEL="${1:?usage: stream_nightly.sh <channel-url-or-handle>}"
 echo "=== $(date -u +%FT%TZ) stream_nightly $CHANNEL ==="
-exec uv run python scripts/stream_reels.py --channel "$CHANNEL" --render --digest
+exec uv run python scripts/stream_reels.py --channel "$CHANNEL" --render --digest --vod-seo

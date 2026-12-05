@@ -107,16 +107,22 @@ def _save_clips_json(run_dir: Path, data: dict) -> None:
     (run_dir / "clips.json").write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 
-def _llm_metadata(ctx, transcript_context: str, hint: str) -> dict:
+def _llm_metadata(ctx, transcript_context: str, hint: str, trends: list[str] | None = None) -> dict:
     from reelforge.providers.base import Capability
 
+    trend_block = ""
+    if trends:
+        trend_block = ("\n\nTrending GTA 6 video titles this week (match the vibe/keywords, "
+                       "never copy):\n" + "\n".join(f"- {t[:70]}" for t in trends[:6]))
     try:
         llm = ctx.registry.get(Capability.LLM)
         out = llm.complete_json(
             "You write YouTube Shorts metadata for a GTA 6 gaming channel (Hinglish OK, "
-            "punchy, no clickbait lies). Output strict JSON.",
-            f"Transcript context:\n{transcript_context[:900]}\n\nClip hook/hint: {hint}\n\n"
-            f"Return JSON: title (<=70 chars), description (1-2 lines), hashtags (3, no #).",
+            "punchy, no clickbait lies, SEO-aware: reuse high-search keywords like "
+            "'GTA 6', 'gameplay', 'funny moments' when natural). Output strict JSON.",
+            f"Transcript context:\n{transcript_context[:900]}\n\nClip hook/hint: {hint}\n"
+            f"Return JSON: title (<=70 chars), description (1-2 lines), hashtags (3, no #)."
+            + trend_block,
             json_schema=_TITLE_JSON_SCHEMA,
         )
         title = (out.get("title") or hint)[:90].strip()
@@ -155,6 +161,7 @@ def cmd_publish(args, run_dir: Path) -> int:
 
         from reelforge.core.types import PublishRequest, Snippet
         from reelforge.publish.youtube import YouTubePublisher
+        from reelforge.stream import seo as seo_mod
         from reelforge.stream.groq_chunks import _make_ctx
 
         ctx = _make_ctx()
@@ -169,7 +176,8 @@ def cmd_publish(args, run_dir: Path) -> int:
         privacy = os.environ.get("REELFORGE__STREAM__PRIVACY", "unlisted")
         post = PublishRequest(
             reel_ref=reel_ref, thumb_ref=thumb_ref, platform="youtube", privacy=privacy,
-            snippet=Snippet(title=title[:100], description=(meta.get("description") or "")[:5000],
+            snippet=Snippet(title=title[:100],
+                            description=seo_mod.seo_description(meta, data.get("vod")),
                             tags=meta.get("hashtags") or [], category_id="20"),
             hook=title[:100], body=(meta.get("description") or "")[:200],
         )
@@ -177,6 +185,21 @@ def cmd_publish(args, run_dir: Path) -> int:
         c["yt_video_id"] = result.external_id
         log.info("publish.uploaded", clip=idx, video=result.external_id, privacy=privacy)
         published_any = True
+
+        # pinned-style SEO comment (YouTube has no pin API — 10-sec manual pin in Studio)
+        try:
+            from reelforge.stream import seo as seo_mod
+            from reelforge.stream.live_watch import _service
+
+            svc, _ = _service()
+            svc.commentThreads().insert(part="snippet", body={"snippet": {
+                "videoId": result.external_id,
+                "topLevelComment": {"snippet": {
+                    "textOriginal": seo_mod.pinned_comment(meta)}}}}).execute()
+            log.info("publish.seo_comment_posted", video=result.external_id,
+                     note="pin manually in YT Studio for max effect")
+        except Exception as e:  # noqa: BLE001
+            log.warning("publish.seo_comment_failed", error=str(e)[:150])
     _save_clips_json(run_dir, data)
     if published_any:
         from reelforge.stream import vod_source as vs
@@ -197,6 +220,8 @@ def main() -> int:
     ap.add_argument("--approve", help='clip indexes to approve, e.g. "1,3"')
     ap.add_argument("--title", action="append", default=[], help='override: "1=Custom title"')
     ap.add_argument("--publish", action="store_true")
+    ap.add_argument("--vod-seo", action="store_true",
+                    help="post-run: auto-chapter the VOD description from markers + clips")
     ap.add_argument("--force", action="store_true", help="reprocess even if ledger says done")
     ap.add_argument("--full-video", action="store_true",
                     help="download the full video up front (slow on throttled links); "
@@ -304,7 +329,11 @@ def main() -> int:
     # --- render + metadata ---
     if args.render:
         from reelforge.render.ffmpeg_render import render_reel
+        from reelforge.stream import bgm as bgm_mod
+        from reelforge.stream import seo as seo_mod
         from reelforge.stream.thumbnail_card import make_styled_thumbnail
+
+        trends = seo_mod.trend_keywords()
 
         for i, c in enumerate(clips, start=1):
             try:
@@ -345,11 +374,21 @@ def main() -> int:
                 render_reel(source=clip_video, clip_start_ms=rel_start,
                             clip_end_ms=rel_start + dur_ms,
                             manifest=manifest, reframe=None, out_path=reel_path)
+                # ducked BGM under the clip (royalty-free library; REELFORGE__STREAM__BGM=0 off)
+                if bgm_mod.bgm_enabled():
+                    track = bgm_mod.pick_bgm(seed=i)
+                    if track:
+                        try:
+                            mixed = bgm_mod.mix_bgm(reel_path, run_dir / f"clip_{i}_bgm.mp4", track)
+                            mixed.replace(reel_path)
+                        except Exception as e:  # noqa: BLE001
+                            log.warning("driver.bgm_failed", clip=i, error=str(e)[:150])
                 thumb_path = make_styled_thumbnail(reel_path, run_dir / f"clip_{i}_thumb.jpg",
                                                    hook_text=c.title_hint, at_s=1.0)
                 transcript_ctx = " ".join(
                     s.text for s in segments if c.start_ms - 30000 <= s.start_ms <= c.end_ms + 30000)
-                c.meta = {"file": reel_path.name, "thumb": thumb_path.name, **_llm_metadata(ctx, transcript_ctx, c.title_hint)}
+                c.meta = {"file": reel_path.name, "thumb": thumb_path.name,
+                          **_llm_metadata(ctx, transcript_ctx, c.title_hint, trends)}
                 log.info("driver.clip_done", clip=i, score=c.score, file=reel_path.name)
             except Exception as e:  # noqa: BLE001
                 log.warning("driver.clip_failed", clip=i, error=str(e)[:200])
@@ -373,6 +412,22 @@ def main() -> int:
         digest_mod.send_digest(rows, vod, run_dir)
     if args.render:
         vs.mark_processed(vod["id"], "rendered")
+
+    if args.vod_seo and start_s is None:
+        try:
+            from reelforge.stream import vod_seo as vod_seo_mod
+            from reelforge.stream.live_markers import markers_detailed
+
+            chapters = markers_detailed(vod["id"], stream_start, duration_ms // 1000)
+            chapters += [(c["start_ms"], (c.get("title_hint") or f"clip {c['idx']}")[:60])
+                         for c in rows]
+            if chapters:
+                vod_seo_mod.update_vod_seo(
+                    vod["id"], chapters=chapters,
+                    extra_description="🎬 Shorts from this stream daily — SUBSCRIBE 🔔")
+        except Exception as e:  # noqa: BLE001
+            log.warning("driver.vod_seo_failed", error=str(e)[:150])
+
     log.info("driver.done", vod=vod["id"], clips=len(rows), run_dir=str(run_dir))
     return 0
 

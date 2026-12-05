@@ -44,11 +44,10 @@ def _rows() -> list[dict]:
     return out
 
 
-def markers_for(vod_id: str, stream_start_iso: str | None, duration_s: int) -> list[int]:
-    """Marker offsets in ms for one VOD. offset markers pass through; wall-clock ones
-    need stream_start (actualStartTime). Currently ALL markers map to the most recent
-    VOD processed — v1 keeps one global marker file (single-stream-at-a-time reality)."""
-    ms: list[int] = []
+def markers_detailed(vod_id: str, stream_start_iso: str | None,
+                     duration_s: int) -> list[tuple[int, str]]:
+    """[(offset_ms, label)] — label = "source: note". Wall-clock markers need stream_start."""
+    out: list[tuple[int, str]] = []
     for r in _rows():
         off = r.get("offset_s")
         if off is None:
@@ -61,9 +60,15 @@ def markers_for(vod_id: str, stream_start_iso: str | None, duration_s: int) -> l
             except Exception:  # noqa: BLE001
                 continue
         if off is not None and 0 <= off <= max(1, duration_s):
-            ms.append(int(off * 1000))
-    log.info("markers.for_vod", vod=vod_id, n=len(ms))
-    return ms
+            label = f"{r.get('source', 'marker')}: {r.get('note', '')}".strip(": ")
+            out.append((int(off * 1000), label[:70]))
+    log.info("markers.detailed", vod=vod_id, n=len(out))
+    return out
+
+
+def markers_for(vod_id: str, stream_start_iso: str | None, duration_s: int) -> list[int]:
+    """Marker offsets in ms for one VOD (see markers_detailed for labels)."""
+    return [ms for ms, _ in markers_detailed(vod_id, stream_start_iso, duration_s)]
 
 
 def cli() -> None:
