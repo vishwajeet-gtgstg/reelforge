@@ -107,9 +107,10 @@ def send_chat(svc, chat_id: str, text: str) -> None:
     try:
         svc.liveChatMessages().insert(
             part="snippet",
-            # 2026 API: type enum renamed — "textMessage" → "textMessageEvent"
+            # 2026 API renames: type "textMessage"→"textMessageEvent",
+            # payload "textMessageMessage"→"textMessageDetails"
             body={"snippet": {"liveChatId": chat_id, "type": "textMessageEvent",
-                              "textMessageMessage": {"message": text[:190]}}},
+                              "textMessageDetails": {"message": text[:190]}}},
         ).execute()
     except Exception as e:  # noqa: BLE001
         log.warning("live.chat_send_failed", error=str(e)[:120])
@@ -149,7 +150,7 @@ def watch(svc, creds, info: dict) -> None:
             now = time.time()
             for m in res.get("items", []):
                 snip, author = m.get("snippet", {}), m.get("authorDetails", {})
-                text = (snip.get("textMessageMessage", {}).get("message", "")
+                text = (snip.get("textMessageDetails", {}).get("message", "")
                         or snip.get("superChatDetails", {}).get("userComment", ""))
                 row = {"t": snip.get("publishedAt", ""), "who": author.get("displayName", "?"),
                        "owner": bool(author.get("isChatOwner")), "type": snip.get("type", ""),
