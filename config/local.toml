@@ -41,6 +41,6 @@ compute_type = "int8"
 [providers.llm_openai_compat]
 base_url = "https://api.groq.com/openai/v1"   # Groq free tier (was Ollama local)
 api_key = "$GROQ_KEY"                          # $ENV ref -> resolved at runtime (secret stays out)
-model = "llama-3.3-70b-versatile"             # 70b for coherent Hindi narration (was qwen2.5:7b)
+model = "openai/gpt-oss-120b"                 # Groq's current flagship (llama-3.3-70b retired Dec 2026)
 embed_model = "nomic-embed-text"
 timeout = 90.0

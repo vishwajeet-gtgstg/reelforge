@@ -67,7 +67,11 @@ class GroqWhisperASR:
         if not self.api_key:
             raise RuntimeError("GROQ_KEY not set (required for groq_whisper ASR)")
         path = get_asset_store().get_local(audio.asset_id, self.tenant_id)
-        mp3 = str(path) if getattr(audio, "kind", None) == "audio" else self._to_mp3(path)
+        # Groq rejects extensionless filenames, and content-addressed asset paths have
+        # no suffix — so gate on the actual file extension, not the asset kind.
+        mp3 = str(path) if str(path).lower().endswith(
+            (".mp3", ".wav", ".m4a", ".flac", ".ogg", ".mp4", ".webm")
+        ) else self._to_mp3(path)
         lang = self.language or lang_hint or None
 
         log.info("asr_groq.transcribe", asset=audio.asset_id[:12], language=lang or "auto",

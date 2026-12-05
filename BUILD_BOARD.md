@@ -140,3 +140,20 @@ Status: **built + DryRun-verified**; **blocked on fal balance top-up** for the r
 
 **DryRun verified:** `generate_job.created → automation.trend_picked → automation.published` (YT+IG), niche rotates. **76 tests green.**
 **BLOCKER:** fal balance exhausted — top up at fal.ai/dashboard/billing, then `reelforge agent resume` + one `agent run --force` seed test before handing to the schedule.
+
+## Streaming: GTA 6 VOD → Shorts (2026-12-05)
+| Component | Path | Status | Notes |
+|---|---|---|---|
+| VOD front door (yt-dlp list/download/sections/idempotent ledgers) | `src/reelforge/stream/vod_source.py` | ✅ | e2e on a real GTA 6 launch VOD |
+| Chunked Groq whisper (30-min chunks, offset-corrected word timings) | `src/reelforge/stream/groq_chunks.py` | ✅ | 82 segs / 5 min; exposed + fixed asr_groq extensionless-asset 400 |
+| Hype highlight picker (energy+spike-density+EN/HI lexicon+laughter+live markers) | `src/reelforge/stream/highlight_picker.py` | ✅ | unit + live verified; marker windows score ≥0.95 |
+| Driver (download→signals→highlights→render→thumb→LLM titles→digest→approval-gated publish) | `scripts/stream_reels.py` | ✅ | e2e exit 0; publish gate chain verified under DRY_RUN |
+| Digest + approval gate | `src/reelforge/stream/digest.py` + `approval.py` | ✅ | REVIEW.md + Telegram sendMessage-ONLY (empire poller owns getUpdates) |
+| Styled thumbnail card (frame+gradient+hook text) | `src/reelforge/stream/thumbnail_card.py` | ✅ | |
+| Live markers + OBS remote (scenes/replay/markers/watch) | `src/reelforge/stream/live_markers.py` + `obs_remote.mjs` + `docs/runbooks/live-obs.md` | ◔ | CLI/syntax verified; needs real OBS (capture-card day) |
+| Nightly wrapper (NO scheduler installed — needs user approval) | `scripts/stream_nightly.sh` | ✅ | |
+| Telegram `/clip` → Mac tunnel listener | — | ☐ | follow-up; needs durable tunnel during streams |
+| Research verdict (Dec 2026) | `docs/components/streaming/SPEC.md` | ✅ | **₹0 stack**: Groq 8h audio/day free + z.ai `glm-4.6v-flash` free vision later; Gemini skipped (India egress gate) |
+
+**e2e proof (2026-12-05):** public GTA 6 launch VOD `xMXp80Cntxw` (5-min section) → 2 clips 1080×1920 (19.5s / 25.6s, aac, −13.8 / −13.2 LUFS, karaoke overlays 11 / 6) + thumbnails + LLM titles + REVIEW.md; publish gate: refused-no-approval → approve → dry-run-would-upload verified, nothing posted; re-run skips via ledger.
+**Fixed en route:** `asr_groq` 400 on extensionless content-addressed assets; yt-dlp venv-shadowing (binary pinned to `/opt/homebrew/bin/yt-dlp`); Groq LLM retirement (`local.toml` → `openai/gpt-oss-120b`).

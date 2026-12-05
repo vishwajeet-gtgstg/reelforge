@@ -17,6 +17,7 @@ data/db/
 data/fileserver_public/
 data/jobs/
 # Runtime state / generated media / PII (regenerable, never commit)
+data/stream/
 data/audit_campaign/
 data/avatars/
 data/proto_avatar/
