@@ -268,17 +268,20 @@ def main() -> int:
             watch(svc, creds, info)
             log.info("live.done", video=info["video_id"],
                      hint=f"run: stream_reels.py --video {info['video_id']}")
-            # auto-run the reel pipeline when the stream ends (render + digest +
-            # VOD chapters; publishing still waits for explicit --approve)
+            # auto-run the reel pipeline when the stream ends: render + AUTO-PUBLISH
+            # (owner authorized direct publishing — "make it live"). One ✅ link
+            # ping per posted clip; no Telegram review step.
             if os.environ.get("REELFORGE__STREAM__AUTORUN", "1").strip().lower() not in ("0", "false"):
                 import subprocess as _sp
 
+                env = {**os.environ, "REELFORGE__STREAM__PRIVACY": "public"}
                 _sp.Popen(["uv", "run", "python", "scripts/stream_reels.py",
-                           "--video", info["video_id"], "--render", "--digest", "--vod-seo"],
-                          cwd=str(_REPO),
+                           "--video", info["video_id"], "--render", "--auto-approve",
+                           "--publish", "--vod-seo"],
+                          cwd=str(_REPO), env=env,
                           stdout=open(_REPO / "data/stream/autorun.log", "a"),
                           stderr=_sp.STDOUT)
-                log.info("live.autorun_started", video=info["video_id"])
+                log.info("live.autorun_started", video=info["video_id"], auto_publish=True)
             return 0
         if not a.idle:
             log.warning("live.none_found", hint="not live? use --idle to wait")

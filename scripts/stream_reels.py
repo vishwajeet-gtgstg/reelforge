@@ -185,6 +185,17 @@ def cmd_publish(args, run_dir: Path) -> int:
         c["yt_video_id"] = result.external_id
         log.info("publish.uploaded", clip=idx, video=result.external_id, privacy=privacy)
         published_any = True
+        try:  # one short link ping (not a review request — it's already live)
+            import httpx as _hx
+            import os as _os
+
+            tok, chat = _os.environ.get("TELEGRAM_BOT_TOKEN", ""), _os.environ.get("TELEGRAM_CHAT_ID", "")
+            if tok and chat:
+                _hx.post(f"https://api.telegram.org/bot{tok}/sendMessage", json={"chat_id": chat,
+                         "text": f"✅ LIVE: {title[:60]} → https://youtube.com/shorts/{result.external_id}"},
+                         timeout=15)
+        except Exception:  # noqa: BLE001
+            pass
 
         # pinned-style SEO comment (YouTube has no pin API — 10-sec manual pin in Studio)
         try:
@@ -220,6 +231,9 @@ def main() -> int:
     ap.add_argument("--approve", help='clip indexes to approve, e.g. "1,3"')
     ap.add_argument("--title", action="append", default=[], help='override: "1=Custom title"')
     ap.add_argument("--publish", action="store_true")
+    ap.add_argument("--auto-approve", action="store_true",
+                    help="approve every successfully rendered clip and publish immediately "
+                         "(privacy from REELFORGE__STREAM__PRIVACY; owner was explicit)")
     ap.add_argument("--vod-seo", action="store_true",
                     help="post-run: auto-chapter the VOD description from markers + clips")
     ap.add_argument("--force", action="store_true", help="reprocess even if ledger says done")
@@ -439,6 +453,14 @@ def main() -> int:
             log.warning("driver.vod_seo_failed", error=str(e)[:150])
 
     log.info("driver.done", vod=vod["id"], clips=len(rows), run_dir=str(run_dir))
+
+    # fully automatic mode: everything rendered well enough → approve + publish now
+    if args.auto_approve and args.render:
+        idxs = [r["idx"] for r in rows if (r.get("meta") or {}).get("file")]
+        if idxs:
+            approval_mod.set_approval(run_dir, idxs)
+            log.info("driver.auto_approved", clips=idxs)
+            return cmd_publish(args, run_dir)
     return 0
 
 
