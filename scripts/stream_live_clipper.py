@@ -162,7 +162,7 @@ def _post_storm(env: dict, vid: str) -> None:
     """Stream over → 3 more clips from the full VOD (retries past lock/VOD-lag)."""
     for i in range(6):
         time.sleep(90)
-        rc = _run_driver(env, vid, None, None, 3, ["--vod-seo"])
+        rc = _run_driver(env, vid, None, None, 2, ["--vod-seo"])
         if rc == 0:
             log.info("clipper.post_storm_done", video=vid)
             _telegram(env, f"🎬 post-storm done: 3 more Shorts from {vid}")

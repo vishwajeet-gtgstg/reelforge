@@ -33,7 +33,7 @@ from reelforge.core.logging import get_logger  # noqa: E402
 log = get_logger("reelforge.stream.live")
 
 LAST_LIVE = _REPO / "data/stream/last_live.json"
-POLL_S = 30
+POLL_S = int(os.environ.get("REELFORGE__LIVE__POLL_S", "30"))
 MARKER_COOLDOWN_S = 90
 
 
@@ -276,8 +276,8 @@ def main() -> int:
 
                 env = {**os.environ, "REELFORGE__STREAM__PRIVACY": "public"}
                 _sp.Popen(["sh", "-c",
-                           "for i in 1 2 3; do sleep 90; uv run python scripts/stream_reels.py "
-                           f"--video {info['video_id']} --render --auto-approve --publish --vod-seo && break; done"],
+                           "for i in 1 2 3 4 5 6; do sleep 90; uv run python scripts/stream_reels.py "
+                           f"--video {info['video_id']} --max-clips 2 --render --auto-approve --publish --vod-seo && break; done"],
                           cwd=str(_REPO), env=env,
                           stdout=open(_REPO / "data/stream/autorun.log", "a"),
                           stderr=_sp.STDOUT)
