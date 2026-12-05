@@ -127,8 +127,7 @@ def watch(svc, creds, info: dict) -> None:
     globals()["_T0"] = time.time()
     log.info("live.attached", video=vid, title=info["title"][:60],
              started=info.get("actual_start"))
-    send_chat(svc, chat_id, "🤖 empire online — clips, titles, highlights handled. "
-                            "Owner: !clip <note> marks a moment. !title <text> renames. GGs only.")
+    send_chat(svc, chat_id, "🤖 Empire bot here — clipping tonight's best moments. Say hi 👋")
     _telegram(f"🔴 LIVE WATCHING: {info['title'][:60]} — I'm in your chat. "
               f"!clip <note> to mark moments.")
 
