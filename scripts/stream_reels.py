@@ -212,11 +212,40 @@ def cmd_publish(args, run_dir: Path) -> int:
         except Exception as e:  # noqa: BLE001
             log.warning("publish.seo_comment_failed", error=str(e)[:150])
     _save_clips_json(run_dir, data)
-    if published_any:
+    if published_any and not getattr(args, "section", None):  # partial runs don't consume the vod
         from reelforge.stream import vod_source as vs
 
         vs.mark_processed(data.get("vod", {}).get("id", "unknown"), "published")
     return 0
+
+
+_DRIVER_LOCK = _ROOT / "data/stream/driver.lock"
+
+
+def _acquire_lock() -> bool:
+    """One driver at a time (live clipper vs stream-end autorun vs manual). rc-75 busy."""
+    import atexit
+
+    if _DRIVER_LOCK.exists():
+        try:
+            pid = int(_DRIVER_LOCK.read_text().strip() or "0")
+            if pid and pid != os.getpid():
+                os.kill(pid, 0)  # raises if that process is dead
+                return False
+        except (ValueError, OSError):
+            pass  # stale lock — take over
+    _DRIVER_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    _DRIVER_LOCK.write_text(str(os.getpid()))
+
+    def _release() -> None:
+        try:
+            if _DRIVER_LOCK.read_text().strip() == str(os.getpid()):
+                _DRIVER_LOCK.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    atexit.register(_release)
+    return True
 
 
 def main() -> int:
@@ -241,7 +270,12 @@ def main() -> int:
                     help="download the full video up front (slow on throttled links); "
                          "default for full VODs is audio-first: pick on audio, fetch only winning sections")
     ap.add_argument("--list", action="store_true", help="with --channel: only list VODs")
+    ap.add_argument("--run-subdir", help="isolate this run under runs/<vid>/<name> (live-window runs)")
     args = ap.parse_args()
+
+    if not _acquire_lock():
+        log.warning("driver.busy", hint="another driver run is active — skipping (rc 75)")
+        return 75
 
     from reelforge.stream import approval as approval_mod
     from reelforge.stream import digest as digest_mod
@@ -270,7 +304,7 @@ def main() -> int:
     else:
         ap.error("need --video or --channel")
 
-    run_dir = RUNS_DIR / vod["id"]
+    run_dir = (RUNS_DIR / vod["id"] / args.run_subdir) if args.run_subdir else (RUNS_DIR / vod["id"])
 
     # --- approval-only / publish-only invocations ---
     if args.approve:
@@ -349,6 +383,24 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         log.warning("driver.vision_rerank_skip", error=str(e)[:120])
         clips = clips[:args.max_clips]
+
+    # flood-mode dedupe: never re-post a moment the live clipper already published
+    if start_s is None:
+        pr = RUNS_DIR / vod["id"] / "posted_ranges.json"
+        if pr.exists():
+            try:
+                ranges = json.loads(pr.read_text())
+            except Exception:  # noqa: BLE001
+                ranges = []
+
+            def _posted(c) -> bool:
+                mid = (c.start_ms + c.end_ms) / 2
+                return any(r["start_ms"] - 45000 <= mid <= r["end_ms"] + 45000 for r in ranges)
+
+            n0 = len(clips)
+            clips = [c for c in clips if not _posted(c)]
+            if n0 != len(clips):
+                log.info("driver.dedupe_live_posted", dropped=n0 - len(clips), kept=len(clips))
 
     # --- render + metadata ---
     if args.render:
@@ -445,7 +497,7 @@ def main() -> int:
     digest_mod.write_review(rows, vod, run_dir)
     if args.digest:
         digest_mod.send_digest(rows, vod, run_dir)
-    if args.render:
+    if args.render and start_s is None:  # section runs are partial — don't consume the vod
         vs.mark_processed(vod["id"], "rendered")
 
     if args.vod_seo and start_s is None:
