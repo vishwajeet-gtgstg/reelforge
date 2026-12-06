@@ -521,7 +521,9 @@ def _auth_youtube(client_secrets: Path, port: int, settings, store) -> None:
     if not conns:
         console.print("[red]No YouTube channel. Run `reelforge bootstrap --self` first.[/red]")
         raise typer.Exit(1)
-    conn = conns[0]
+    # Prefer the ACTIVE connection; historical re-auths left hundreds of stale pending rows.
+    active = [c for c in conns if getattr(c.status, "value", str(c.status)) == "active"]
+    conn = (active or conns)[0]
     token = store.get_token(conn.oauth_token_id)
     if token is None:
         from reelforge.core.ids import token_id
@@ -557,7 +559,9 @@ def _auth_instagram(token: str | None, ig_user_id: str | None, approved: bool,
     if not conns:
         console.print("[red]No Instagram channel. Run `reelforge bootstrap --self` first.[/red]")
         raise typer.Exit(1)
-    conn = conns[0]
+    # Prefer the ACTIVE connection; historical re-auths left hundreds of stale pending rows.
+    active = [c for c in conns if getattr(c.status, "value", str(c.status)) == "active"]
+    conn = (active or conns)[0]
     channels = [c for c in store.list_channels("self") if c.channel_id == conn.channel_id]
     if channels:
         channels[0].external_id = ig_user_id

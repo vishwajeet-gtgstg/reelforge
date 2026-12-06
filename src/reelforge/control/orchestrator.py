@@ -800,7 +800,16 @@ class Orchestrator:
                         states.append(PublishState(reel_id=reel.reel_id, platform=platform,
                                                    status="skipped", detail=f"safety: {reason}"))
                         continue
-                result = agent.run(ctx, post, app_review_state=review_state)
+                try:
+                    result = agent.run(ctx, post, app_review_state=review_state)
+                except Exception as e:  # noqa: BLE001
+                    # One dead platform must never fail the whole job — record + continue
+                    # so healthy platforms still publish (automation breaker stays calm).
+                    log.error("publish.platform_failed", platform=platform, error=str(e)[:200])
+                    states.append(PublishState(
+                        reel_id=reel.reel_id, platform=platform, status="failed",
+                        detail=str(e)[:200]))
+                    continue
                 states.append(PublishState(
                     reel_id=reel.reel_id, platform=platform, status=result.status,
                     external_id=result.external_id,
@@ -856,7 +865,15 @@ class Orchestrator:
                                                    status="skipped", detail=f"safety: {reason}"))
                         continue
 
-                result = agent.run(ctx, post, app_review_state=review_state)
+                try:
+                    result = agent.run(ctx, post, app_review_state=review_state)
+                except Exception as e:  # noqa: BLE001
+                    # One dead platform must never fail the whole job — record + continue.
+                    log.error("publish.platform_failed", platform=platform, error=str(e)[:200])
+                    states.append(PublishState(
+                        reel_id=reel.reel_id, platform=platform, status="failed",
+                        detail=str(e)[:200]))
+                    continue
                 # Record successful real posts in the ledger (drives future cadence/dup checks).
                 if real and result.status in ("published", "scheduled"):
                     self.tenant_store.record_post(
