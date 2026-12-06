@@ -114,8 +114,22 @@ def draft_comment(video: dict) -> str:
     text = "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
     text = " ".join(text.split()).strip().strip('"')
     if not text or "http" in text.lower() or len(text) > 300:
-        return "Bro this sequence is actually cinematic 😳 Rockstar cooked hard"
+        return _fallback_comment(video)
     return text
+
+
+def _fallback_comment(video: dict) -> str:
+    """Deterministic-but-varied drafts when the LLM is unreachable — still title-specific."""
+    t = video["title"].strip().rstrip("!.-").lower()
+    kw = next((w for w in ("police", "chase", "funny", "mission", "leak", "trailer", "map",
+                           "physics", "walkthrough", "ending", "graphics", "online") if w in t), None)
+    opts = [
+        f'The {kw or "detail"} in this one is wild 😳 Rockstar really cooked',
+        f'Watched this twice — the {kw or "moment"} at the start is unreal 🔥',
+        f'This is exactly why {kw or "GTA 6"} content hits different, no game comes close',
+        f'Bro casually did what took me 50 tries 😂 respect',
+    ]
+    return random.choice(opts)
 
 
 def _zai_key() -> str:
